@@ -697,7 +697,9 @@ function buildList(){
 
 /* ---------- Online recipes (Spoonacular, standalone site only) ---------- */
 const STANDALONE=!window.claude?.use;
-const ONL={res:[],busy:false,err:'',key:'',off:0,more:false};
+const ONL={res:[],busy:false,err:'',key:'',off:0,more:false,cache:{}};
+const spKey=()=>S.settings.spk||window.MP_SPK||ONL.appKey||'';
+async function loadAppKey(){if(!STANDALONE||!window.MP_FB||window.MP_SPK)return;try{const f=await hhDb();const c=await f.get('public/config');if(c&&typeof c.spoonacularKey==='string'&&c.spoonacularKey.trim()){ONL.appKey=c.spoonacularKey.trim();if(ui.tab==='recipes'||ui.tab==='prefs')render()}}catch(e){}}
 const SPC=['African','American','British','Cajun','Caribbean','Chinese','Eastern European','European','French','German','Greek','Indian','Irish','Italian','Japanese','Jewish','Korean','Latin American','Mediterranean','Mexican','Middle Eastern','Nordic','Southern','Spanish','Thai','Vietnamese'];
 const SPU={tbsps:'tbsp',tbsp:'tbsp',tablespoon:'tbsp',tablespoons:'tbsp',tsps:'tsp',tsp:'tsp',teaspoon:'tsp',teaspoons:'tsp',cup:'cup',cups:'cup',c:'cup',lb:'lb',lbs:'lb',pound:'lb',pounds:'lb',oz:'oz',ounce:'oz',ounces:'oz',g:'g',grams:'g',kg:'kg',ml:'ml',l:'l',pinch:'pinch',pinches:'pinch',dash:'dash',clove:'clove',cloves:'clove',can:'can',cans:'can',slice:'slice',slices:'slice',large:'',medium:'',small:'',serving:'',servings:''};
 function fromSp(x){
@@ -720,22 +722,22 @@ function onlParams(){const st=S.settings,f=ui.f,p=new URLSearchParams();
   if(f.prot.length===1&&f.prot[0]!=='veg')p.set('includeIngredients',f.prot[0]);
   return p}
 function onlLabel(){const f=ui.f;return [ui.q.trim()&&`"${ui.q.trim()}"`,f.cu,ui.meal!=='all'&&MEALS[ui.meal].toLowerCase()].filter(Boolean).join(' ')||'popular recipes'}
-async function onlSearch(more){const key=S.settings.spk;if(!key||ONL.busy)return;ONL.busy=true;ONL.err='';if(!more){ONL.off=0;ONL.res=[]}render();
+async function onlSearch(more){const key=spKey();if(!key||ONL.busy)return;ONL.busy=true;ONL.err='';if(!more){ONL.off=0;ONL.res=[]}render();
   const p=onlParams();p.set('number','12');p.set('offset',String(ONL.off));p.set('sort',ui.q.trim()?'meta-score':'popularity');p.set('instructionsRequired','true');p.set('addRecipeInformation','true');p.set('addRecipeInstructions','true');p.set('fillIngredients','true');p.set('apiKey',key);
-  try{const r=await fetch('https://api.spoonacular.com/recipes/complexSearch?'+p);
+  try{const url='https://api.spoonacular.com/recipes/complexSearch?'+p;const ck=url.replace(/apiKey=[^&]*/,'');const hit=ONL.cache[ck];const r=hit?{ok:true,status:200,json:async()=>hit}:await fetch(url);
     if(r.status===401)throw new Error('That Spoonacular key was not accepted. Check it in Settings.');
-    if(r.status===402)throw new Error('You have used today\'s free Spoonacular searches. They reset tomorrow.');
+    if(r.status===402)throw new Error('The app has used up today\'s free online searches. They reset tomorrow.');
     if(!r.ok)throw new Error('Online search failed ('+r.status+'). Try again in a minute.');
-    const d=await r.json();const got=(d.results||[]).map(fromSp).map(x=>norm(x,'web'));
+    const d=await r.json();if(!hit)ONL.cache[ck]=d;const got=(d.results||[]).map(fromSp).map(x=>norm(x,'web'));
     ONL.res=ONL.res.concat(got.filter(g=>!ONL.res.some(o=>o.id===g.id)));ONL.off+=12;ONL.more=(d.totalResults||0)>ONL.off;ONL.key=onlLabel();ONL.total=d.totalResults||0;
     if(!got.length)ONL.err='No online recipes matched. Try a different search or fewer filters.';
   }catch(e){ONL.err=e&&e.message&&!/fetch/i.test(e.message)?e.message:'Could not reach the recipe service. Check your internet connection.'}
   ONL.busy=false;render()}
-async function onlFull(r){if(!r||r.kind!=='web'||(r.ing.length&&r.st.length)||!S.settings.spk)return r;
-  try{const x=await (await fetch(`https://api.spoonacular.com/recipes/${r.id.slice(2)}/information?apiKey=${encodeURIComponent(S.settings.spk)}`)).json();const n=norm(fromSp(x),'web');const i=ONL.res.findIndex(o=>o.id===r.id);if(i>=0)ONL.res[i]=n;return n}catch(e){return r}}
+async function onlFull(r){if(!r||r.kind!=='web'||(r.ing.length&&r.st.length)||!spKey())return r;
+  try{const x=await (await fetch(`https://api.spoonacular.com/recipes/${r.id.slice(2)}/information?apiKey=${encodeURIComponent(spKey())}`)).json();const n=norm(fromSp(x),'web');const i=ONL.res.findIndex(o=>o.id===r.id);if(i>=0)ONL.res[i]=n;return n}catch(e){return r}}
 function keepWeb(id){const r=ONL.res.find(o=>o.id===id);if(r&&!S.recipes.list.some(x=>x.id===id)){storeRecipe({...r,ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||''}))})}}
 function onlSection(){if(!STANDALONE)return '';const st=S.settings;
-  if(!st.spk)return `<div class="online"><h3>Want more recipes?</h3><p class="muted" style="margin:0 0 8px">Add your free Spoonacular key in <a href="#prefs">Settings</a> to search thousands more recipes with photos.</p></div>`;
+  if(!spKey())return `<div class="online"><h3>Want more recipes?</h3><p class="muted" style="margin:0 0 8px">Add your free Spoonacular key in <a href="#prefs">Settings</a> to search thousands more recipes with photos.</p></div>`;
   const lbl=onlLabel();
   return `<div class="online"><div class="row"><h3 class="sp" style="margin:0">More recipes online</h3><button class="btn pri sm" data-act="onl" ${ONL.busy?'disabled':''}>🔎 Search online for ${esc(lbl)}</button></div>
   ${ONL.busy&&!ONL.res.length?'<p><span class="spin"></span> Searching thousands of recipes…</p>':''}${ONL.err?`<p class="warn" style="display:inline-block">${esc(ONL.err)}</p>`:''}
@@ -856,7 +858,7 @@ function vPrefs(){
   <div class="sec"><h3>Ingredients you don't want</h3><p class="muted small">Any recipe with these is hidden or flagged. Try mushrooms, cilantro or olives.</p>
    <form class="row" id="disf" autocomplete="off"><div class="acw" style="flex:1 1 200px"><input type="text" id="dis" placeholder="Start typing, like mushrooms" aria-label="Ingredient to avoid" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="dis-l" aria-expanded="false"><ul class="acl" id="dis-l" hidden></ul></div><button class="btn" type="submit">Add</button></form>${ui.disErr?`<p class="err" role="alert">${esc(ui.disErr)}</p>`:''}
    <div class="chips" style="margin-top:10px">${tags(st.dislike,'rmdis')}</div></div>
-  ${STANDALONE?`<div class="sec"><h3>Online recipes</h3><p class="muted small">Paste your free key from <a href="https://spoonacular.com/food-api/console#Profile" target="_blank" rel="noopener">Spoonacular</a> (Profile &amp; API Key) to search thousands more recipes. ${HH.code?'It is shared with your household.':'It is saved on this phone.'}</p>
+  ${STANDALONE&&!window.MP_SPK&&!ONL.appKey?`<div class="sec"><h3>Online recipes</h3><p class="muted small">Paste your free key from <a href="https://spoonacular.com/food-api/console#Profile" target="_blank" rel="noopener">Spoonacular</a> (Profile &amp; API Key) to search thousands more recipes. ${HH.code?'It is shared with your household.':'It is saved on this phone.'}</p>
    <form class="row" id="spkf" autocomplete="off"><input type="password" id="spk" placeholder="${st.spk?'Key saved ✓ (paste a new one to replace)':'Paste your API key'}" aria-label="Spoonacular API key" style="flex:1 1 220px" autocomplete="off"><button class="btn" type="submit">Save</button>${st.spk?'<button class="btn" type="button" data-act="spkrm">Remove</button>':''}</form></div>`:''}
   <div class="sec"><h3>Cook time</h3><select id="maxmin" data-act="maxmin" aria-label="Maximum cook time">${[[0,'Any length'],[20,'20 minutes or less'],[30,'30 minutes or less'],[45,'45 minutes or less'],[60,'1 hour or less']].map(([v,l])=>`<option value="${v}" ${st.maxMin==v?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="sec"><h3>Meals to show</h3>${Object.entries(MEALS).map(([k,l])=>`<label class="ck"><input type="checkbox" id="ml-${k}" data-act="meals" data-v="${k}" ${st.meals.includes(k)?'checked':''}>${l}</label>`).join('')}</div>
@@ -1204,7 +1206,7 @@ function start(data){
   route();
   if(ui.draft)openForm();
   try{const q=new URLSearchParams(location.search).get('join');if(q&&hhOK()&&!HH.code){ui.joinPrefill=fmtCode(cleanCode(q));history.replaceState(null,'',location.pathname+'#prefs');route()}}catch(e){}
-  loadSite();connect();connectHH(false);
+  loadSite();connect();connectHH(false);loadAppKey();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({draft:ui.draft,f:ui.f}));
