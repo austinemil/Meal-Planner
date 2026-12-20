@@ -786,7 +786,7 @@ function vRecipes(){
   const QC=['Mexican','Chinese','Italian','Indian','Thai','Japanese','American','Greek','French','Caribbean','Middle Eastern','Spanish','Vietnamese','British'].filter(c=>cuisines.includes(c));
   if(f.cu&&!QC.includes(f.cu))QC.unshift(f.cu);
   return `<div class="row"><h2 class="sp">Pick this week's meals</h2><button class="btn" data-act="newrec">+ Add recipes</button></div>
-  <div class="row"><input type="search" id="q" placeholder="Search ${total} recipes or ingredients" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 240px">
+  <div class="row"><input type="search" id="q" placeholder="Search ${total} recipes or ingredients${STANDALONE&&spKey()?' (Enter searches online too)':''}" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 240px">
   <button class="btn" data-act="togf" aria-expanded="${ui.showF}">Filters${nF()?' ('+nF()+')':''}</button>
   <select id="sort" data-act="sort" aria-label="Sort recipes">${[['rec','Sort: Recommended'],['quick','Sort: Quickest'],['need','Sort: Fewest to buy'],['az','Sort: A to Z']].map(([v,l])=>`<option value="${v}" ${f.sort===v?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="cur"><div class="acw"><input type="search" id="cuq" placeholder="Search cuisines" value="${esc(f.cu)}" aria-label="Search cuisines" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="cuq-l" aria-expanded="false"><ul class="acl" id="cuq-l" hidden></ul></div>
@@ -796,7 +796,7 @@ function vRecipes(){
   <h4>Main ingredient</h4><div class="chips">${Object.entries(PROTS).map(([k,l])=>ch('prot',k,l,f.prot.includes(k))).join('')}</div>
   <h4>Where recipes come from</h4><div class="chips">${ch('src','all','All',f.src==='all')}${ch('src','base','Quick classics',f.src==='base')}${ch('src','site','From recipe sites',f.src==='site')}${ch('src','mine','My recipes',f.src==='mine')}</div>
   <div class="row" style="margin-top:12px"><button class="btn sm" data-act="clearf">Clear filters</button><span class="muted small">"Mostly pantry staples" means 3 or fewer things you'd need to buy, based on the pantry list in Settings.</span></div></div>`:''}
-  <p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${rows.length} recipe${rows.length===1?'':'s'}${hidden?` · ${hidden} hidden by your settings (<a href="#prefs">change</a>)`:''}</p>
+  <p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${rows.length} recipe${rows.length===1?'':'s'} in the app${(ui.q.trim()||f.cu)&&ONL.res.length&&ONL.key===onlLabel()?` · plus ${ONL.total} online`:''}${hidden?` · ${hidden} hidden by your settings (<a href="#prefs">change</a>)`:''}</p>
   ${(ui.q.trim()||f.cu)?onlSection():''}
   <div class="grid" id="list">${shown.length?shown.map(x=>card(x)).join(''):'<div class="empty">No recipes match. Try another search or clear some filters.</div>'}</div>
   ${rows.length>shown.length?`<div class="row" style="justify-content:center;margin-bottom:24px"><button class="btn" data-act="more">Show more (${rows.length-shown.length} left)</button></div>`:''}
@@ -1066,7 +1066,7 @@ function act(a,el){
    case 'togf':ui.showF=!ui.showF;break;
    case 'style':tog(ui.f.style,v);ui.page=1;break;
    case 'prot':tog(ui.f.prot,v);ui.page=1;break;
-   case 'cu':ui.f.cu=ui.f.cu===v?'':v;ui.page=1;break;
+   case 'cu':ui.f.cu=ui.f.cu===v?'':v;ui.page=1;if(ui.f.cu&&STANDALONE&&spKey()){render();onlSearch(false);return}break;
    case 'hhcreate':hhCreate();return;
    case 'hhleave':{if(!confirmLeave()){return}localStorage.removeItem('mp.hh');location.reload();return}
    case 'hhshare':{const link=v,txt=`Join our meal plan: open ${link} or enter code ${fmtCode(HH.code)} in Settings.`;
@@ -1162,6 +1162,7 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&l&&!l.hidden){l.hidden=true;inp.focus();return}
     if(e.key==='Enter'&&e.target.id==='cuq'){e.preventDefault();const b=l.querySelector('button');if(b&&e.target.value.trim())b.click();else if(!e.target.value.trim()){ui.f.cu='';render()}return}}
   if(!cookEl.hidden){if(e.key==='Escape')stopCook();else if(e.key==='ArrowRight'&&!/INPUT/.test(e.target.tagName))cookEl.querySelector('[data-act=cnext]')?.click();else if(e.key==='ArrowLeft')cookEl.querySelector('[data-act=cprev]:not(:disabled)')?.click();return}
+  if(e.key==='Enter'&&e.target.id==='q'&&STANDALONE&&spKey()&&e.target.value.trim().length>1){e.preventDefault();ui.q=e.target.value;ui.page=1;e.target.blur();onlSearch(false);return}
   if(e.key==='Escape'&&!sheet.hidden)closeSheet()});
 let qT=0;
 document.addEventListener('input',e=>{const t=e.target;
