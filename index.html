@@ -692,7 +692,8 @@ const PL={bunch:'bunches',box:'boxes',pinch:'pinches',inch:'inches',leaf:'leaves
 const unitTxt=(u,q)=>!u?'':(q>1.01&&!['lb','oz','tbsp','tsp','qt','g','kg','ml','l'].includes(u)?(PL[u]||u+'s'):u);
 function amt(q,u){if(u==='g'&&q>=1)return Math.round(q)+' g';if(u==='ml'&&q>=1)return Math.round(q)+' ml';return (frac(q)+' '+unitTxt(u,q)).trim()}
 const imgSrc=r=>S.recipes.photos[r.id]?'/_blob/'+S.recipes.photos[r.id]:r.img;
-const sprite=(r,cls)=>{if(/^https:\/\//.test(r.img||''))return `<img src="${esc(r.img)}" alt="${esc(r.n)}" loading="lazy" class="${cls}" referrerpolicy="no-referrer">`;if(S.recipes.photos[r.id])return `<img src="${esc('/_blob/'+S.recipes.photos[r.id])}" alt="${esc(r.n)}" loading="lazy" class="${cls}">`;const[f,j]=String(r.img).split('.');return `<div class="ph ${cls}" role="img" aria-label="${esc(r.n)}" style="background-image:url(img/p${+f}.webp);background-position:${+j?'100%':'0%'} 50%"></div>`};
+const bigImg=u=>/^https:\/\/(img|spoonacular)\.spoonacular\.com\//.test(u)?u.replace(/-\d{2,3}x\d{2,3}\.(jpe?g|png)$/i,'-636x393.$1'):u;
+const sprite=(r,cls)=>{if(/^https:\/\//.test(r.img||''))return `<img src="${esc(bigImg(r.img))}" alt="${esc(r.n)}" loading="lazy" class="${cls}" referrerpolicy="no-referrer">`;if(S.recipes.photos[r.id])return `<img src="${esc('/_blob/'+S.recipes.photos[r.id])}" alt="${esc(r.n)}" loading="lazy" class="${cls}">`;const[f,j]=String(r.img).split('.');return `<div class="ph ${cls}" role="img" aria-label="${esc(r.n)}" style="background-image:url(img/p${+f}.webp);background-position:${+j?'100%':'0%'} 50%"></div>`};
 const pantryRe=()=>S.settings.staples.map(t=>new RegExp('(^|\\b)'+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'s?(\\b|$)','i'));
 let PR=null;
 const inPantry=n=>(PR||(PR=pantryRe())).some(re=>re.test(n));
@@ -833,7 +834,7 @@ function filtered(){
   const hidden=st.mode==='hide'?rows.filter(x=>x.c.length).length:0;
   if(st.mode==='hide')rows=rows.filter(x=>!x.c.length);
   const so=f.sort;
-  rows.sort((a,b)=>(st.mode==='warn'?(a.c.length>0)-(b.c.length>0):0)||(so==='az'?a.r.n.localeCompare(b.r.n):so==='quick'?a.r.min-b.r.min:so==='need'?a.m-b.m:(S.recipes.favs.includes(b.r.id)-S.recipes.favs.includes(a.r.id))||(!!imgSrc(b.r)-!!imgSrc(a.r))||(hsh(a.r.id)-hsh(b.r.id))));
+  rows.sort((a,b)=>(st.mode==='warn'?(a.c.length>0)-(b.c.length>0):0)||(so==='az'?a.r.n.localeCompare(b.r.n):so==='quick'?a.r.min-b.r.min:so==='need'?a.m-b.m:(S.recipes.favs.includes(b.r.id)-S.recipes.favs.includes(a.r.id))||(!!imgSrc(b.r)-!!imgSrc(a.r))||((b.r.rt?1:0)-(a.r.rt?1:0))||(hsh(a.r.id)-hsh(b.r.id))));
   return {rows,hidden};
 }
 const DAYSEED=new Date().toDateString();const hsh=id=>{let h=0;const t=id+DAYSEED;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h};

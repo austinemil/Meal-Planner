@@ -27,7 +27,7 @@ function fromSp(x) {
   const src = x.extendedIngredients || [].concat(x.missedIngredients || [], x.usedIngredients || []);
   const ing = src.map(i => { const m = (i.measures && i.measures.us) || {}; const q = +(m.amount ?? i.amount) || 0; const u0 = String(m.unitShort || i.unit || '').toLowerCase().replace(/\.$/, ''); return { q: Math.round(q * 100) / 100, u: SPU[u0] ?? u0, n: String(i.nameClean || i.name || '').toLowerCase(), note: '' }; }).filter(i => i.n);
   const st = (x.analyzedInstructions || []).flatMap(a => (a.steps || []).map(t => t.step)).filter(Boolean);
-  return { id: 'sp' + x.id, spid: x.id, n: String(x.title || 'Recipe'), meal, min: +x.readyInMinutes || 30, sv: +x.servings || 4, cu: (x.cuisines || [])[0] || 'Other', img: /^https:\/\//.test(x.image || '') ? x.image : '', src: x.sourceUrl || x.spoonacularSourceUrl || '', ing, st, rt: x.spoonacularScore > 0 ? { v: Math.round(x.spoonacularScore / 2) / 10, n: +x.aggregateLikes || 0, k: 'likes', by: 'Spoonacular' } : null };
+  return { id: 'sp' + x.id, spid: x.id, n: String(x.title || 'Recipe'), meal, min: +x.readyInMinutes || 30, sv: +x.servings || 4, cu: (x.cuisines || [])[0] || 'Other', img: /^https:\/\//.test(x.image || '') ? x.image.replace(/-\d{2,3}x\d{2,3}\.(jpe?g|png)$/i, '-636x393.$1') : '', src: x.sourceUrl || x.spoonacularSourceUrl || '', ing, st, rt: x.spoonacularScore > 0 ? { v: Math.round(x.spoonacularScore / 2) / 10, n: +x.aggregateLikes || 0, k: 'likes', by: 'Spoonacular' } : null };
 }
 
 const LIBDIR = new URL('../data/lib/', import.meta.url);
