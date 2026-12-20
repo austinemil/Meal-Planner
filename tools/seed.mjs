@@ -13,10 +13,10 @@ const DB = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databa
 const MAIN = ['Mexican', 'Italian', 'American', 'Chinese', 'Indian', 'Thai', 'Japanese', 'Mediterranean', 'Greek', 'Korean', 'French', 'Southern'];
 const CUISINES = [...MAIN, 'Cajun', 'Latin American', 'Middle Eastern', 'Vietnamese', 'Spanish', 'Caribbean', 'British', 'German', 'Irish', 'African', 'Eastern European', 'European', 'Jewish', 'Nordic'];
 const TYPES = ['main course', 'breakfast', 'dessert', 'side dish', 'soup', 'salad', 'appetizer', 'snack'];
-const WORDS = ['chicken', 'beef', 'pork', 'shrimp', 'salmon', 'turkey', 'pasta', 'rice', 'tacos', 'soup', 'casserole', 'slow cooker', 'instant pot', 'air fryer', 'sheet pan', 'one pot', 'grill', 'vegetarian', 'healthy', 'kid friendly', 'sandwich', 'pizza', 'burger', 'curry', 'stir fry', 'salad', 'bread', 'cookies', 'cake', 'pie'];
+const WORDS = ["chicken tikka masala", "butter chicken", "carnitas", "birria", "chicken enchiladas", "beef enchiladas", "chile relleno", "pozole", "tamales", "carne asada", "chicken fajitas", "steak fajitas", "quesadillas", "chilaquiles", "huevos rancheros", "elote", "churros", "tres leches cake", "mexican rice", "refried beans", "black bean soup", "chicken tortilla soup", "taco salad", "fish tacos", "shrimp tacos", "al pastor", "barbacoa", "chicken mole", "guacamole", "pico de gallo", "queso dip", "nachos", "burrito bowl", "spaghetti carbonara", "fettuccine alfredo", "lasagna", "chicken parmesan", "eggplant parmesan", "baked ziti", "penne alla vodka", "risotto", "gnocchi", "minestrone", "chicken piccata", "chicken marsala", "osso buco", "bruschetta", "caprese salad", "tiramisu", "panna cotta", "meatballs", "spaghetti and meatballs", "pesto pasta", "shrimp scampi", "lemon chicken", "stuffed shells", "manicotti", "pizza margherita", "calzone", "focaccia", "kung pao chicken", "general tso chicken", "orange chicken", "sweet and sour chicken", "beef and broccoli", "mongolian beef", "lo mein", "chow mein", "fried rice", "egg fried rice", "dumplings", "pot stickers", "wonton soup", "hot and sour soup", "mapo tofu", "sesame chicken", "egg rolls", "char siu", "teriyaki chicken", "chicken katsu", "ramen", "miso soup", "sushi bowl", "yakitori", "gyoza", "tonkatsu", "okonomiyaki", "udon", "pad thai", "green curry", "red curry", "massaman curry", "tom yum soup", "tom kha", "thai basil chicken", "drunken noodles", "mango sticky rice", "larb", "satay", "chana masala", "palak paneer", "dal", "biryani", "tandoori chicken", "samosas", "aloo gobi", "korma", "vindaloo", "naan", "raita", "bulgogi", "bibimbap", "japchae", "kimchi fried rice", "korean fried chicken", "tteokbokki", "galbi", "pho", "banh mi", "spring rolls", "lemongrass chicken", "gyros", "souvlaki", "moussaka", "spanakopita", "greek salad", "tzatziki", "falafel", "hummus", "shawarma", "shakshuka", "tabbouleh", "kofta", "baba ganoush", "paella", "gazpacho", "patatas bravas", "ratatouille", "coq au vin", "beef bourguignon", "quiche", "french onion soup", "crepes", "croque monsieur", "jambalaya", "gumbo", "red beans and rice", "shrimp and grits", "fried chicken", "biscuits and gravy", "cornbread", "collard greens", "mac and cheese", "pulled pork", "brisket", "ribs", "meatloaf", "pot roast", "beef stew", "chicken pot pie", "chicken and dumplings", "shepherds pie", "chili", "white chicken chili", "sloppy joes", "chicken noodle soup", "clam chowder", "corn chowder", "potato soup", "broccoli cheddar soup", "tomato soup", "grilled cheese", "cheeseburger", "turkey burger", "philly cheesesteak", "buffalo wings", "chicken tenders", "crab cakes", "lobster roll", "cobb salad", "caesar salad", "potato salad", "coleslaw", "deviled eggs", "baked beans", "stuffed peppers", "cabbage rolls", "swedish meatballs", "beef stroganoff", "chicken cacciatore", "jerk chicken", "rice and peas", "oxtail", "plantains", "empanadas", "arepas", "ceviche", "lomo saltado", "feijoada", "tikka", "kebab", "pilaf", "couscous", "tagine", "jollof rice", "peanut stew", "pierogi", "goulash", "schnitzel", "bratwurst", "sauerkraut", "irish stew", "soda bread", "fish and chips", "bangers and mash", "cottage pie", "scones", "pancakes", "waffles", "french toast", "omelette", "frittata", "breakfast burrito", "eggs benedict", "breakfast casserole", "overnight oats", "granola", "banana bread", "blueberry muffins", "cinnamon rolls", "chocolate chip cookies", "brownies", "cheesecake", "apple pie", "pumpkin pie", "pecan pie", "carrot cake", "chocolate cake", "banana pudding", "peach cobbler", "lemon bars", "sugar cookies", "snickerdoodles", "key lime pie", "strawberry shortcake", "rice pudding", "bread pudding", "salmon", "baked salmon", "grilled salmon", "tilapia", "cod", "shrimp", "garlic shrimp", "scallops", "tuna salad", "poke bowl", "chicken salad", "chicken thighs", "chicken breast", "whole roasted chicken", "pork chops", "pork tenderloin", "steak", "flank steak", "short ribs", "lamb chops", "ground beef", "ground turkey", "tofu", "lentil soup", "chickpea curry", "vegetable stir fry", "veggie burger", "stuffed mushrooms", "zucchini noodles", "cauliflower rice", "sweet potato", "roasted vegetables", "green bean casserole", "mashed potatoes", "scalloped potatoes", "roasted potatoes", "garlic bread", "dinner rolls", "chicken casserole", "tuna casserole", "enchilada casserole", "taco casserole", "tater tot casserole", "crock pot chicken", "instant pot beef", "air fryer chicken", "sheet pan dinner", "one pan pasta", "freezer meals", "meal prep", "30 minute meals", "5 ingredient", "budget dinner", "smoothie", "energy balls", "trail mix", "salsa", "dip", "wings", "sliders", "flatbread", "wraps", "quesadilla", "tacos", "burritos", "bowls", "noodles", "stir fry", "soup", "stew", "casserole", "salad", "sandwich", "pasta salad", "grain bowl"];
 const DIETS = ['vegetarian', 'vegan', 'gluten free', 'ketogenic', 'paleo', 'pescetarian'];
 // Pass 1 takes the 300 most popular recipes of each main cuisine, then everything goes wider and deeper.
-const QUERIES = [...MAIN.flatMap(c => [0, 100, 200].map(o => ({ cuisine: c, _o: o }))), ...CUISINES.map(c => ({ cuisine: c })), ...TYPES.map(t => ({ type: t })), ...WORDS.map(w => ({ query: w })), ...DIETS.map(d => ({ diet: d })),
+const QUERIES = [...MAIN.flatMap(c => [0, 100, 200].map(o => ({ cuisine: c, _o: o }))), ...WORDS.map(w => ({ query: w })), ...CUISINES.map(c => ({ cuisine: c })), ...TYPES.map(t => ({ type: t })), ...DIETS.map(d => ({ diet: d })),
   ...CUISINES.flatMap(c => TYPES.map(t => ({ cuisine: c, type: t })))];
 const SPU = { tbsps: 'tbsp', tbsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tsps: 'tsp', tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp', cup: 'cup', cups: 'cup', c: 'cup', lb: 'lb', lbs: 'lb', pound: 'lb', pounds: 'lb', oz: 'oz', ounce: 'oz', ounces: 'oz', g: 'g', grams: 'g', kg: 'kg', ml: 'ml', l: 'l', pinch: 'pinch', pinches: 'pinch', dash: 'dash', clove: 'clove', cloves: 'clove', can: 'can', cans: 'can', slice: 'slice', slices: 'slice', large: '', medium: '', small: '', serving: '', servings: '' };
 
@@ -32,13 +32,24 @@ function fromSp(x) {
 
 const LIBDIR = new URL('../data/lib/', import.meta.url);
 const PACK = 500;
+const FILL = new Set('easy best the homemade recipe simple quick perfect ultimate classic authentic delicious my favorite favourite healthy tasty amazing super'.split(' '));
+const tkey = t => String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !FILL.has(w)).join(' ');
+async function firestoreLibrary(token) {
+  const ids = new Set(), titles = new Set(); let tok = '';
+  do {
+    const d = await (await fetch(`${DB}/library?pageSize=300${tok ? '&pageToken=' + tok : ''}`, { headers: { Authorization: 'Bearer ' + token } })).json();
+    for (const x of d.documents || []) { ids.add(x.name.split('/').pop()); try { titles.add(tkey(JSON.parse(x.fields.r.stringValue).n)); } catch (e) {} }
+    tok = d.nextPageToken || '';
+  } while (tok);
+  return { ids, titles };
+}
 function loadPacks() {
   fs.mkdirSync(LIBDIR, { recursive: true });
   const ixp = new URL('index.json', LIBDIR);
   const ix = fs.existsSync(ixp) ? JSON.parse(fs.readFileSync(ixp, 'utf8')) : { packs: [] };
-  const ids = new Set();
-  for (const p of ix.packs) for (const r of JSON.parse(fs.readFileSync(new URL(p.f, LIBDIR), 'utf8'))) ids.add(r.id);
-  return { ix, ids };
+  const ids = new Set(), titles = new Set();
+  for (const p of ix.packs) for (const r of JSON.parse(fs.readFileSync(new URL(p.f, LIBDIR), 'utf8'))) { ids.add(r.id); titles.add(tkey(r.n)); }
+  return { ix, ids, titles };
 }
 function savePacks(ix, fresh) {
   let last = ix.packs[ix.packs.length - 1];
@@ -65,7 +76,10 @@ async function main() {
   const key = conf.fields && conf.fields.spoonacularKey && conf.fields.spoonacularKey.stringValue;
   if (!key) throw new Error('No Spoonacular key in public/config');
 
-  const { ix, ids } = loadPacks();
+  const { ix, ids, titles } = loadPacks();
+  const fsLib = await firestoreLibrary(auth.idToken).catch(() => ({ ids: new Set(), titles: new Set() }));
+  fsLib.ids.forEach(i => ids.add(i)); fsLib.titles.forEach(t => titles.add(t));
+  let skipped = 0;
   const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { q: 0, off: 0, added: 0 };
   const fresh = []; let calls = 0, reserve = null, laps = 0;
   // Every query at offset 0, then every query at offset 100, and so on up to 900.
@@ -88,7 +102,9 @@ async function main() {
     for (const x of d.results || []) {
       const rec = fromSp(x);
       if (!rec.ing.length || !rec.st.length || ids.has(rec.id)) continue;
-      ids.add(rec.id); fresh.push(rec); got++;
+      const k = tkey(rec.n); ids.add(rec.id);
+      if (titles.has(k)) { skipped++; continue; } // same dish name is already in the app
+      titles.add(k); fresh.push(rec); got++;
     }
     state.tot[tk] = Math.min(1000, d.totalResults || 0); state.done.push(tk + '@' + off);
     console.log(`${tk} offset ${off}: ${got} new of ${(d.results || []).length}, points left ${left}`);
@@ -98,6 +114,6 @@ async function main() {
   savePacks(ix, fresh);
   state.added += fresh.length; state.last = new Date().toISOString();
   fs.writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n');
-  console.log(`Added ${fresh.length} new recipes. Library now has ${ix.total}.`);
+  console.log(`Added ${fresh.length} new recipes (skipped ${skipped} with a name already in the app). Library now has ${ix.total}.`);
 }
 main().catch(e => { console.error(e.message); process.exit(1); });

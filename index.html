@@ -75,7 +75,7 @@ textarea{width:100%;min-height:120px;resize:vertical}
 .card h3 button{all:unset;cursor:pointer}
 .card h3 button:focus-visible{outline:3px solid var(--gold)}
 .meta{font-size:14px;color:var(--sub)}
-.rt{color:#b7791f;font-weight:600;white-space:nowrap}.rt .muted{font-weight:400}.rtl{margin:-4px 0 10px}.rtl .stars{color:#e0a526;font-size:18px;letter-spacing:1px}.rtl .off{color:#d6cfc7}
+.rt{color:#b7791f;font-weight:600;white-space:nowrap}.rt .muted{font-weight:400}.rtl{margin:-4px 0 10px}.ap{color:#2f6f99;font-weight:600;white-space:nowrap}.ap .muted{font-weight:400}.rtrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0 0 10px}.rtrow .stars{display:inline-flex}.rtrow .stars button{background:none;border:0;padding:2px 3px;font-size:26px;line-height:1;color:#d6cfc7;cursor:pointer;min-width:36px;min-height:40px}.rtrow .stars button.on{color:#e0a526}.rtl .stars{color:#e0a526;font-size:18px;letter-spacing:1px}.rtl .off{color:#d6cfc7}
 .warn{font-size:13px;color:var(--warn);background:var(--warnbg);border-radius:8px;padding:3px 8px;align-self:flex-start}
 .need{font-size:13px;color:var(--green);font-weight:600}
 .card .acts{display:flex;gap:8px;align-items:center;margin-top:auto;padding-top:6px}
@@ -511,10 +511,13 @@ function protFor(r){
   const f=new Set();r.ing.forEach(i=>{for(const c of guess(i.n).f)f.add(c)});
   return f.has('p')?'chicken':f.has('m')?'beef':f.has('k')?'pork':(f.has('f')||f.has('s'))?'seafood':r.meal==='x'?'':'veg';
 }
+/* Title key used to hide duplicate recipes (same dish name) */
+const TFILL=new Set('easy best the homemade recipe simple quick perfect ultimate classic authentic delicious my favorite favourite healthy tasty amazing super'.split(' '));
+const tkey=t=>String(t||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(w=>w&&!TFILL.has(w)).join(' ');
 function norm(r,kind){
   const ing=(r.ing||[]).map(i=>Array.isArray(i)?{q:i[0],u:i[1],n:i[2],note:i[3]||''}:i).filter(i=>i&&i.n).map(i=>{const l=String(i.n).toLowerCase().trim(),k=al(l);return {q:i.q,u:i.u,n:/egg (yolk|white|wash)/.test(l)?l:k,k,note:i.note||''}});
   const o={id:r.id,n:r.n,meal:r.meal||'d',min:+r.min||30,sv:+r.sv||4,cu:r.cu||'Other',pr:r.pr,tg:r.tg,img:r.img||'',src:r.src||'',ing,st:(r.st||[]).flatMap(splitStep).map(usTemps),kind,hide:!!r.hide,rt:r.rt||null};
-  o.tg=tagsFor(o);o.pr=protFor(o);o.hay=(o.n+' '+o.cu+' '+o.ing.map(i=>i.n).join(' ')).toLowerCase();return o;
+  o.tg=tagsFor(o);o.pr=protFor(o);o.tk=tkey(o.n);o.hay=(o.n+' '+o.cu+' '+o.ing.map(i=>i.n).join(' ')).toLowerCase();return o;
 }
 const BIMG={r1:'176.0',r2:'127.0',r3:'322.1',r4:'337.1',r5:'177.0',r6:'67.1',r7:'201.0',r9:'55.0',r11:'329.1',r12:'315.1',r13:'30.1',r14:'17.1',r15:'235.0',r16:'89.0',r17:'335.1',r19:'123.0',r20:'94.1',r21:'250.0',r22:'265.0',r23:'294.1',r25:'32.0',r27:'252.1',r28:'83.1',r30:'83.0',r31:'35.0',r34:'123.1',r38:'27.0'};
 function mkBase(a){const[id,n,meal,min,sv,cu,ing,st]=a;return norm({id,n,meal,min,sv,cu,img:BIMG[id]||'',hide:!BIMG[id],ing:ing.split(';').map(parseLine).filter(Boolean),st:st.split('|')},'base')}
@@ -547,6 +550,23 @@ async function importLink(u){const w=ui.web;w.link=null;
     w.link={id,n:raw.n,dup:had&&!safe};w.url='';
   }catch(e){w.err=e.message||'Could not import that recipe.'}
   w.busy=false;if(ui.openId==='__add')openAdd();render()}
+/* App ratings from people using the app: Firestore ratings/{rid} {v:{uid:1-5},at} */
+const RT={};let RTuid='';
+const canRate=r=>STANDALONE&&!!window.MP_FB&&r&&r.kind!=='mine';
+function apOf(id){const x=RT[id];return {avg:x&&x.n>0?x.s/x.n:0,n:(x&&x.n)||0,m:(x&&x.m)||0}}
+function rtSave(){try{localStorage.setItem('mp.rt',JSON.stringify(RT))}catch(e){}}
+async function loadRatings(){if(!STANDALONE||!window.MP_FB)return;
+  try{Object.assign(RT,JSON.parse(localStorage.getItem('mp.rt')||'{}'))}catch(e){}
+  let since=+localStorage.getItem('mp.rtat')||0,ch=false;
+  try{const f=await hhDb();RTuid=f.uid();for(let k=0;k<40;k++){const got=await f.since('ratings',since,500);
+    for(const d of got){since=Math.max(since,d.at);const v=d.data.v||{};const vals=Object.values(v).map(Number).filter(n=>n>=1&&n<=5);RT[d.id]={s:vals.reduce((a,b)=>a+b,0),n:vals.length,m:+v[RTuid]||0};ch=true}
+    localStorage.setItem('mp.rtat',String(since));if(got.length<500)break}}catch(e){}
+  if(ch){rtSave();libRender()}}
+async function rateRecipe(id,n){n=Math.max(1,Math.min(5,Math.round(n)));const o=RT[id]||{s:0,n:0,m:0};if(o.m){o.s-=o.m;o.n--}o.s+=n;o.n++;o.m=n;RT[id]=o;rtSave();
+  try{const f=await hhDb();await f.rate('ratings/'+id,n);toast('Thanks for rating!')}catch(e){toast('Could not save your rating. Check your connection.')}}
+function apBadge(r){if(!canRate(r))return '';const x=apOf(r.id);return x.n?` · <span class="ap" aria-label="App users rate it ${x.avg.toFixed(1)} out of 5 (${x.n})">👥 ★ ${x.avg.toFixed(1)} <span class="muted">(${x.n})</span></span>`:''}
+function apRow(r){if(!canRate(r))return '';const x=apOf(r.id);
+  return `<div class="rtrow"><span class="small"><b>App rating</b> ${x.n?`${x.avg.toFixed(1)} from ${x.n} ${x.n===1?'person':'people'}`:'<span class="muted">No ratings yet</span>'}</span><span class="small muted">${x.m?'Your stars:':'Tap to rate:'}</span><span class="stars">${[1,2,3,4,5].map(k=>`<button data-act="rate" data-id="${esc(r.id)}" data-v="${k}" aria-label="${k} star${k>1?'s':''}" aria-pressed="${x.m===k}" class="${k<=x.m?'on':''}">★</button>`).join('')}</span></div>`}
 const kfmt=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(n);
 function rtBadge(r){const t=r.rt;return t&&t.v?` · <span class="rt" aria-label="Rated ${t.v} out of 5${t.n?` from ${t.n} ${t.k}`:''}">★ ${t.v.toFixed(1)}${t.n?` <span class="muted">(${kfmt(t.n)})</span>`:''}</span>`:''}
 function rtLine(r){const t=r.rt;if(!t||!t.v)return '';const full=Math.round(t.v);return `<p class="rtl"><span class="stars" aria-hidden="true">${'★'.repeat(full)}<span class="off">${'★'.repeat(5-full)}</span></span> <b>${t.v.toFixed(1)}</b> <span class="muted small">${t.n?`from ${t.n.toLocaleString()} ${t.k}`:''}${t.by?` on ${esc(t.by)}`:''}</span></p>`}
@@ -679,8 +699,12 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const httpsOnly=u=>/^https:\/\//i.test(u||'')?u:'';
 let MINE=[],ALL=null;function syncMine(){MINE=S.recipes.list.map(r=>norm(r,'mine'));ALL=null}
-const allRecipes=()=>ALL||(ALL=(()=>{const m=new Set(MINE.map(r=>r.id));return BASE.concat(SITE,LIB.filter(r=>!m.has(r.id)),MINE)})());
-const byId=id=>allRecipes().find(r=>r.id===id)||ONL.res.find(r=>r.id===id);
+const allRecipes=()=>ALL||(ALL=(()=>{const m=new Set(MINE.map(r=>r.id));const best=new Map();
+  for(const r of LIB){if(m.has(r.id))continue;const o=best.get(r.tk);if(!o||((r.rt&&r.rt.n)||0)>((o.rt&&o.rt.n)||0))best.set(r.tk,r)}
+  const keep=r=>!best.has(r.tk)||S.recipes.favs.includes(r.id);
+  return BASE.filter(keep).concat(SITE.filter(keep),[...best.values()],MINE)})());
+const fullFind=id=>BASE.find(r=>r.id===id)||SITE.find(r=>r.id===id)||LIB.find(r=>r.id===id)||MINE.find(r=>r.id===id);
+const byId=id=>allRecipes().find(r=>r.id===id)||fullFind(id)||ONL.res.find(r=>r.id===id);
 const uidgen=()=>Math.random().toString(36).slice(2,10);
 function frac(x){
   const w=Math.floor(x+1e-9);let r=x-w;const F=[[0,''],[.25,'¼'],[1/3,'⅓'],[.5,'½'],[2/3,'⅔'],[.75,'¾'],[1,'']];
@@ -869,7 +893,7 @@ function card({r,c,m}){
   const n=countIn(r.id),fav=S.recipes.favs.includes(r.id);const web=r.kind==='web';
   return `<article class="card"><button class="art" data-act="open" data-id="${esc(r.id)}" aria-label="Open ${esc(r.n)}" tabindex="-1">${pic(r)}</button><div class="body">
   <h3><button data-act="open" data-id="${esc(r.id)}">${esc(r.n)}</button></h3>
-  <div class="meta">${esc(r.cu)} · ${MEALS[r.meal]||''} · ${minTxt(r)}${rtBadge(r)}${web?' · <span class="webt">online</span>':''}</div>
+  <div class="meta">${esc(r.cu)} · ${MEALS[r.meal]||''} · ${minTxt(r)}${rtBadge(r)}${apBadge(r)}${web?' · <span class="webt">online</span>':''}</div>
   ${(ui.f.pantry||ui.f.sort==='need')?`<span class="need">${m?'Need '+m+' item'+(m>1?'s':''):'All in your pantry'}</span>`:''}
   ${c.map(x=>`<span class="warn">${esc(x)}</span>`).join('')}
   <div class="acts"><button class="btn ${n?'ok':'pri'} sm" data-act="add" data-id="${esc(r.id)}">${n?'✓ Planned'+(n>1?' ×'+n:'')+' · add again':'+ Add to plan'}</button><span class="sp"></span>
@@ -947,6 +971,7 @@ function openSheet(id,quiet,sv,pid){
   ${ph?sprite(r,'hero'):`<div class="hero-svg">${plate(r,640,300)}</div>`}
   <div class="bd"><p class="meta" style="margin-top:0">${esc(r.cu)} · ${MEALS[r.meal]} · ${minTxt(r)} · ${r.ing.length} ingredients${src?` · from <a href="${esc(src)}" target="_blank" rel="noopener">${esc(siteName(src))}</a>`:''}</p>
   ${rtLine(r)}
+  ${apRow(r)}
   <div>${r.tg.map(t=>`<span class="pill">${esc(STYLES[t]||t)}</span>`).join('')}${r.pr?`<span class="pill">${esc(PROTS[r.pr])}</span>`:''}</div>
   ${c.map(x=>`<span class="warn" style="display:inline-block;margin:0 6px 8px 0">${esc(x)}</span>`).join('')}
   <div class="row" style="margin:10px 0 18px"><button class="btn pri" data-act="cook" data-id="${esc(r.id)}" data-sv="${s}" ${pit?`data-pid="${pit.id}"`:''}>▶ Start cooking</button>${pit?`<button class="btn${pit.done?' ok':''}" data-act="done" data-id="${pit.id}" aria-pressed="${!!pit.done}">${pit.done?'✓ Cooked':'✓ Mark cooked'}</button>`:''}<button class="btn" data-act="pick" data-id="${esc(r.id)}" data-sv="${s}">+ Add to plan</button></div>
@@ -1136,6 +1161,7 @@ function act(a,el){
    case 'togf':ui.showF=!ui.showF;break;
    case 'style':tog(ui.f.style,v);ui.page=1;break;
    case 'prot':tog(ui.f.prot,v);ui.page=1;break;
+   case 'rate':rateRecipe(id,+v);break;
    case 'rt':ui.f.rt=+v||0;ui.page=1;break;
    case 'cu':ui.f.cu=ui.f.cu===v?'':v;ui.page=1;if(ui.f.cu&&STANDALONE&&spKey()){render();onlSearch(false);return}break;
    case 'hhcreate':hhCreate();return;
@@ -1280,7 +1306,7 @@ function start(data){
   route();
   if(ui.draft)openForm();
   try{const q=new URLSearchParams(location.search).get('join');if(q&&hhOK()&&!HH.code){ui.joinPrefill=fmtCode(cleanCode(q));history.replaceState(null,'',location.pathname+'#prefs');route()}}catch(e){}
-  loadSite();connect();connectHH(false);loadAppKey();loadLib();
+  loadSite();connect();connectHH(false);loadAppKey();loadLib();loadRatings();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({draft:ui.draft,f:ui.f}));
