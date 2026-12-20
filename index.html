@@ -806,6 +806,13 @@ function render(){
   m.innerHTML=({recipes:vRecipes,plan:vPlan,grocery:vGrocery,prefs:vPrefs}[ui.tab]||vRecipes)();
   if(ui.openId==='__pick'&&ui.pick)drawPick();else if(ui.openId==='__item')drawItem();else if(ui.openId&&ui.openId[0]!=='_')openSheet(ui.openId,true);
 }
+/* Typing in search only redraws the results, so the search box (and the phone keyboard) is never rebuilt */
+function renderSearch(){const m=document.getElementById('main'),q=document.getElementById('q');const row=q&&q.closest('.row');
+  if(ui.tab!=='recipes'||!row||row.parentNode!==m){render();return}
+  PR=null;const t=document.createElement('div');t.innerHTML=vRecipes();const nq=t.querySelector('#q'),nrow=nq&&nq.closest('.row');
+  if(!nrow||nrow.parentNode!==t){render();return}
+  const kids=[...t.childNodes],i=kids.indexOf(nrow);[...m.childNodes].forEach(n=>{if(n!==row)n.remove()});
+  kids.slice(0,i).forEach(n=>m.insertBefore(n,row));kids.slice(i+1).forEach(n=>m.appendChild(n))}
 function countIn(id){return activeItems().filter(i=>i.rid===id&&!i.done).length}
 function filtered(){
   const st=S.settings,f=ui.f;const q=ui.q.toLowerCase().trim();
@@ -1223,7 +1230,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!sheet.hidden)closeSheet()});
 let qT=0;
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='q'){ui.q=t.value;ui.page=1;clearTimeout(qT);qT=setTimeout(()=>{const n0=document.getElementById('q');const pos=n0?n0.selectionStart:0;render();const n=document.getElementById('q');n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}},180)}
+  if(t.id==='q'){ui.q=t.value;ui.page=1;clearTimeout(qT);qT=setTimeout(renderSearch,250)}
   if(t.id==='xn'){setDept(t.value);acShow(t)}
   if(t.id==='dis'||t.id==='sti')acShow(t);
   if(t.id==='cuq'){if(!t.value.trim()&&ui.f.cu){ui.f.cu='';ui.page=1;render();const n=document.getElementById('cuq');n.focus();acShow(n)}else acShow(t)}
