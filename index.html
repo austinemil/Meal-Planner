@@ -786,7 +786,7 @@ function vRecipes(){
   const QC=['Mexican','Chinese','Italian','Indian','Thai','Japanese','American','Greek','French','Caribbean','Middle Eastern','Spanish','Vietnamese','British'].filter(c=>cuisines.includes(c));
   if(f.cu&&!QC.includes(f.cu))QC.unshift(f.cu);
   return `<div class="row"><h2 class="sp">Pick this week's meals</h2><button class="btn" data-act="newrec">+ Add recipes</button></div>
-  <div class="row"><input type="search" id="q" placeholder="Search ${total} recipes or ingredients${STANDALONE&&spKey()?' (Enter searches online too)':''}" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 240px">
+  <div class="row"><input type="search" id="q" placeholder="Search recipes or ingredients" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 240px">
   <button class="btn" data-act="togf" aria-expanded="${ui.showF}">Filters${nF()?' ('+nF()+')':''}</button>
   <select id="sort" data-act="sort" aria-label="Sort recipes">${[['rec','Sort: Recommended'],['quick','Sort: Quickest'],['need','Sort: Fewest to buy'],['az','Sort: A to Z']].map(([v,l])=>`<option value="${v}" ${f.sort===v?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="cur"><div class="acw"><input type="search" id="cuq" placeholder="Search cuisines" value="${esc(f.cu)}" aria-label="Search cuisines" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="cuq-l" aria-expanded="false"><ul class="acl" id="cuq-l" hidden></ul></div>
