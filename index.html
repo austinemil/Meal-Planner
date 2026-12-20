@@ -75,6 +75,7 @@ textarea{width:100%;min-height:120px;resize:vertical}
 .card h3 button{all:unset;cursor:pointer}
 .card h3 button:focus-visible{outline:3px solid var(--gold)}
 .meta{font-size:14px;color:var(--sub)}
+.rt{color:#b7791f;font-weight:600;white-space:nowrap}.rt .muted{font-weight:400}.rtl{margin:-4px 0 10px}.rtl .stars{color:#e0a526;font-size:18px;letter-spacing:1px}.rtl .off{color:#d6cfc7}
 .warn{font-size:13px;color:var(--warn);background:var(--warnbg);border-radius:8px;padding:3px 8px;align-self:flex-start}
 .need{font-size:13px;color:var(--green);font-weight:600}
 .card .acts{display:flex;gap:8px;align-items:center;margin-top:auto;padding-top:6px}
@@ -512,7 +513,7 @@ function protFor(r){
 }
 function norm(r,kind){
   const ing=(r.ing||[]).map(i=>Array.isArray(i)?{q:i[0],u:i[1],n:i[2],note:i[3]||''}:i).filter(i=>i&&i.n).map(i=>{const l=String(i.n).toLowerCase().trim(),k=al(l);return {q:i.q,u:i.u,n:/egg (yolk|white|wash)/.test(l)?l:k,k,note:i.note||''}});
-  const o={id:r.id,n:r.n,meal:r.meal||'d',min:+r.min||30,sv:+r.sv||4,cu:r.cu||'Other',pr:r.pr,tg:r.tg,img:r.img||'',src:r.src||'',ing,st:(r.st||[]).flatMap(splitStep).map(usTemps),kind,hide:!!r.hide};
+  const o={id:r.id,n:r.n,meal:r.meal||'d',min:+r.min||30,sv:+r.sv||4,cu:r.cu||'Other',pr:r.pr,tg:r.tg,img:r.img||'',src:r.src||'',ing,st:(r.st||[]).flatMap(splitStep).map(usTemps),kind,hide:!!r.hide,rt:r.rt||null};
   o.tg=tagsFor(o);o.pr=protFor(o);o.hay=(o.n+' '+o.cu+' '+o.ing.map(i=>i.n).join(' ')).toLowerCase();return o;
 }
 const BIMG={r1:'176.0',r2:'127.0',r3:'322.1',r4:'337.1',r5:'177.0',r6:'67.1',r7:'201.0',r9:'55.0',r11:'329.1',r12:'315.1',r13:'30.1',r14:'17.1',r15:'235.0',r16:'89.0',r17:'335.1',r19:'123.0',r20:'94.1',r21:'250.0',r22:'265.0',r23:'294.1',r25:'32.0',r27:'252.1',r28:'83.1',r30:'83.0',r31:'35.0',r34:'123.1',r38:'27.0'};
@@ -540,12 +541,15 @@ async function importLink(u){const w=ui.web;w.link=null;
     const x=d.recipe,url=httpsOnly(x.url)||u;const id='ln'+spHash(url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase());
     const known=[...new Set(allRecipes().map(r=>r.cu).concat(SPC))];const cu=known.find(k=>k.toLowerCase()===String(x.cuisine||'').toLowerCase())||guessCu(x.name+' '+(x.ingredients||[]).join(' '),'Other');
     const raw={id,n:String(x.name||'Recipe'),meal:linkMeal(x.category+' '+x.name),min:+x.minutes||30,sv:+x.servings||4,cu,img:x.image||'',src:url,
-      ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[]};
+      ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[],rt:x.rating?{v:x.rating.value,n:x.rating.count,k:'ratings',by:siteName(url)}:null};
     if(!raw.ing.length||!raw.st.length)throw new Error("That page doesn't list ingredients and steps the app can read. You can add it with \"Type it in\" instead.");
     const had=LIBIDS.has(id);const safe=libPut(raw);if(safe)libShare([safe]);
     w.link={id,n:raw.n,dup:had&&!safe};w.url='';
   }catch(e){w.err=e.message||'Could not import that recipe.'}
   w.busy=false;if(ui.openId==='__add')openAdd();render()}
+const kfmt=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(n);
+function rtBadge(r){const t=r.rt;return t&&t.v?` · <span class="rt" aria-label="Rated ${t.v} out of 5${t.n?` from ${t.n} ${t.k}`:''}">★ ${t.v.toFixed(1)}${t.n?` <span class="muted">(${kfmt(t.n)})</span>`:''}</span>`:''}
+function rtLine(r){const t=r.rt;if(!t||!t.v)return '';const full=Math.round(t.v);return `<p class="rtl"><span class="stars" aria-hidden="true">${'★'.repeat(full)}<span class="off">${'★'.repeat(5-full)}</span></span> <b>${t.v.toFixed(1)}</b> <span class="muted small">${t.n?`from ${t.n.toLocaleString()} ${t.k}`:''}${t.by?` on ${esc(t.by)}`:''}</span></p>`}
 function libRender(){if(cookEl.hidden&&sheet.hidden&&ui.tab!=='prefs'&&document.activeElement?.id!=='q')render()}
 async function loadLib(){if(!STANDALONE||!window.MP_FB)return;let ch=false;
   try{for(const x of await idbAll())if(libPut(x))ch=true}catch(e){}
@@ -739,7 +743,8 @@ const SPTTL=Infinity; /* Austin chose to keep online results for good */
 function spHash(t){let h=2166136261,g=5381;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h=Math.imul(h^c,16777619);g=Math.imul(g,33)^c}return (h>>>0).toString(36)+(g>>>0).toString(36)}
 function spSafe(x){if(!x||typeof x!=='object')return null;const str=v=>typeof v==='string'?v.slice(0,3000):'',https=v=>/^https:\/\//.test(v||'')?String(v):'';
   return {id:/^(sp\d{1,12}|ln[a-z0-9]{6,24})$/.test(x.id||'')?x.id:'sp'+(+x.spid||0),spid:+x.spid||0,n:str(x.n)||'Recipe',meal:'bdlsx'.includes(x.meal)&&x.meal.length===1?x.meal:'d',min:+x.min||30,sv:+x.sv||4,cu:str(x.cu)||'Other',img:https(x.img),src:https(x.src),
-    ing:(Array.isArray(x.ing)?x.ing:[]).slice(0,60).map(i=>({q:+i.q||0,u:str(i.u),n:str(i.n).toLowerCase(),note:''})).filter(i=>i.n),st:(Array.isArray(x.st)?x.st:[]).slice(0,40).map(str).filter(Boolean)}}
+    ing:(Array.isArray(x.ing)?x.ing:[]).slice(0,60).map(i=>({q:+i.q||0,u:str(i.u),n:str(i.n).toLowerCase(),note:''})).filter(i=>i.n),st:(Array.isArray(x.st)?x.st:[]).slice(0,40).map(str).filter(Boolean),rt:rtClean(x.rt)}}
+function rtClean(t){if(!t||typeof t!=='object')return null;const v=Math.round((+t.v||0)*10)/10;if(!(v>0&&v<=5))return null;return {v,n:Math.max(0,Math.round(+t.n||0)),k:t.k==='likes'?'likes':'ratings',by:String(t.by||'').slice(0,40)}}
 async function spShared(key){if(!window.MP_FB)return null;try{const f=await hhDb();const c=await f.get('spcache/'+spHash(key));if(c&&Date.now()-(+c.at||0)<SPTTL&&typeof c.d==='string')return JSON.parse(c.d)}catch(e){}return null}
 async function spShare(key,d){if(!window.MP_FB)return;try{const f=await hhDb();await f.doc('spcache/'+spHash(key)).set({at:Date.now(),d:JSON.stringify(d)})}catch(e){}}
 const spKey=()=>S.settings.spk||window.MP_SPK||ONL.appKey||'';
@@ -754,7 +759,7 @@ function fromSp(x){
   let st=(x.analyzedInstructions||[]).flatMap(a=>(a.steps||[]).map(t=>t.step)).filter(Boolean);
   if(!st.length&&x.instructions){const t=String(x.instructions).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();st=t?splitStep(t.length>280?t:t):[]}
   const cu=(x.cuisines||[])[0]||'Other';
-  return {id:'sp'+x.id,spid:x.id,n:String(x.title||'Recipe'),meal,min:+x.readyInMinutes||30,sv:+x.servings||4,cu,img:/^https:\/\//.test(x.image||'')?x.image:'',src:x.sourceUrl||x.spoonacularSourceUrl||'',ing,st}}
+  return {id:'sp'+x.id,spid:x.id,n:String(x.title||'Recipe'),meal,min:+x.readyInMinutes||30,sv:+x.servings||4,cu,img:/^https:\/\//.test(x.image||'')?x.image:'',src:x.sourceUrl||x.spoonacularSourceUrl||'',ing,st,rt:x.spoonacularScore>0?{v:Math.round(x.spoonacularScore/2)/10,n:+x.aggregateLikes||0,k:'likes',by:'Spoonacular'}:null}}
 function onlParams(){const st=S.settings,f=ui.f,p=new URLSearchParams();
   if(ui.q.trim())p.set('query',ui.q.trim());
   if(f.cu&&SPC.includes(f.cu))p.set('cuisine',f.cu);else if(f.cu&&!ui.q.trim())p.set('query',f.cu);
@@ -850,7 +855,7 @@ function card({r,c,m}){
   const n=countIn(r.id),fav=S.recipes.favs.includes(r.id);const web=r.kind==='web';
   return `<article class="card"><button class="art" data-act="open" data-id="${esc(r.id)}" aria-label="Open ${esc(r.n)}" tabindex="-1">${pic(r)}</button><div class="body">
   <h3><button data-act="open" data-id="${esc(r.id)}">${esc(r.n)}</button></h3>
-  <div class="meta">${esc(r.cu)} · ${MEALS[r.meal]||''} · ${minTxt(r)}${web?' · <span class="webt">online</span>':''}</div>
+  <div class="meta">${esc(r.cu)} · ${MEALS[r.meal]||''} · ${minTxt(r)}${rtBadge(r)}${web?' · <span class="webt">online</span>':''}</div>
   ${(ui.f.pantry||ui.f.sort==='need')?`<span class="need">${m?'Need '+m+' item'+(m>1?'s':''):'All in your pantry'}</span>`:''}
   ${c.map(x=>`<span class="warn">${esc(x)}</span>`).join('')}
   <div class="acts"><button class="btn ${n?'ok':'pri'} sm" data-act="add" data-id="${esc(r.id)}">${n?'✓ Planned'+(n>1?' ×'+n:'')+' · add again':'+ Add to plan'}</button><span class="sp"></span>
@@ -927,6 +932,7 @@ function openSheet(id,quiet,sv,pid){
   sin.innerHTML=`<div class="hd"><h2 id="sheetTitle">${esc(r.n)}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
   ${ph?sprite(r,'hero'):`<div class="hero-svg">${plate(r,640,300)}</div>`}
   <div class="bd"><p class="meta" style="margin-top:0">${esc(r.cu)} · ${MEALS[r.meal]} · ${minTxt(r)} · ${r.ing.length} ingredients${src?` · from <a href="${esc(src)}" target="_blank" rel="noopener">${esc(siteName(src))}</a>`:''}</p>
+  ${rtLine(r)}
   <div>${r.tg.map(t=>`<span class="pill">${esc(STYLES[t]||t)}</span>`).join('')}${r.pr?`<span class="pill">${esc(PROTS[r.pr])}</span>`:''}</div>
   ${c.map(x=>`<span class="warn" style="display:inline-block;margin:0 6px 8px 0">${esc(x)}</span>`).join('')}
   <div class="row" style="margin:10px 0 18px"><button class="btn pri" data-act="cook" data-id="${esc(r.id)}" data-sv="${s}" ${pit?`data-pid="${pit.id}"`:''}>▶ Start cooking</button>${pit?`<button class="btn${pit.done?' ok':''}" data-act="done" data-id="${pit.id}" aria-pressed="${!!pit.done}">${pit.done?'✓ Cooked':'✓ Mark cooked'}</button>`:''}<button class="btn" data-act="pick" data-id="${esc(r.id)}" data-sv="${s}">+ Add to plan</button></div>
@@ -1038,7 +1044,7 @@ async function importPaste(t){
   w.busy=false;if(ui.openId==='__add')openAdd();
 }
 function storeRecipe(r){
-  const o={id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,src:r.src||'',img:/^https:\/\//.test(r.img||'')||/^\d{1,4}\.\d$/.test(r.img||'')?r.img:'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||'',raw:i.raw||''})),st:r.st};
+  const o={id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,src:r.src||'',img:/^https:\/\//.test(r.img||'')||/^\d{1,4}\.\d$/.test(r.img||'')?r.img:'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||'',raw:i.raw||''})),st:r.st,rt:r.rt||null};
   const L=S.recipes.list;const i=L.findIndex(x=>x.id===o.id);i<0?L.push(o):(L[i]=o);save('recipes');syncMine();
 }
 
