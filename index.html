@@ -113,6 +113,7 @@ details.past summary{cursor:pointer;padding:10px 0;font-weight:700;font-size:17p
 .dayb:disabled{opacity:.35;cursor:default}
 .dayb i{position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:var(--red)}
 .sheet h4{margin:18px 0 8px;font-size:15px}
+.hhcode{font-size:30px;font-weight:800;letter-spacing:.08em;margin:0 0 12px;font-variant-numeric:tabular-nums}
 .tip{margin:6px 0 0;font-size:14px;color:var(--sub);background:var(--card);border-radius:10px;padding:6px 10px}
 .tip.big{font-size:16px;margin-top:14px;padding:10px 14px;color:var(--ink)}
 .sheet ol.steps li>div{flex:1}
@@ -570,20 +571,57 @@ async function connect(){
     c.use('sample').then(async s=>{sample=s;try{canSearch=!!(s&&(await s.limits()).webSearch)}catch(e){canSearch=false}if(ui.openId==='__add')openAdd()}).catch(()=>{});
     const u=await c.use('user');uid=u?await u.id():null;
     if(!uid)return;db=await c.use('db');if(!db)return;
-    ui.syncNote='Connecting to your Claude account…';if(ui.tab==='prefs')render();
-    for(const k of KEYS){
-      db.doc(`data/users/${uid}/${k}`).onSnapshot(snap=>{
-        if(snap.metadata.hasPendingWrites||writing[k]||dirty[k])return;
-        if(!snap.metadata.fromCache&&!ready[k]){ready[k]=true;
-          if(!snap.exists){if(JSON.stringify(S[k])!==JSON.stringify(DEF[k])){dirty[k]=true;flush(k)}}
-          if(KEYS.every(x=>ready[x])){ui.syncNote='Saved to your Claude account, so it syncs across your phone and computer.';if(ui.tab==='prefs')render()}
-        }
-        if(snap.exists){const d=snap.data();if(JSON.stringify(d)!==JSON.stringify(S[k])){S[k]=Object.assign(clone(DEF[k]),clone(d));fix();if(ready[k])for(const x of MIG)save(x);MIG.clear();try{localStorage.setItem('mp.'+k,JSON.stringify(S[k]))}catch(e){}softRender()}}
-      },()=>{ui.syncNote='Saved on this device only.'});
-    }
-    setTimeout(()=>{if(!KEYS.every(x=>ready[x])){ui.syncNote='Could not reach your account yet. Changes are saved on this device.';if(ui.tab==='prefs')render()}},10000);
+    attach({wait:'Connecting to your Claude account…',ok:'Saved to your Claude account, so it syncs across your phone and computer.',fail:'Could not reach your account yet. Changes are saved on this device.'});
   }catch(e){}
 }
+function attach(m){
+    ui.syncNote=m.wait;if(ui.tab==='prefs')render();
+  for(const k of KEYS){
+    db.doc(`data/users/${uid}/${k}`).onSnapshot(snap=>{
+      if(snap.metadata.hasPendingWrites||writing[k]||dirty[k])return;
+      if(!snap.metadata.fromCache&&!ready[k]){ready[k]=true;
+        if(!snap.exists){if(JSON.stringify(S[k])!==JSON.stringify(DEF[k])){dirty[k]=true;flush(k)}}
+        if(KEYS.every(x=>ready[x])){ui.syncNote=m.ok;if(m.onReady)m.onReady();if(ui.tab==='prefs')render()}
+      }
+      if(snap.exists){const d=snap.data();if(JSON.stringify(d)!==JSON.stringify(S[k])){S[k]=Object.assign(clone(DEF[k]),clone(d));fix();if(ready[k])for(const x of MIG)save(x);MIG.clear();try{localStorage.setItem('mp.'+k,JSON.stringify(S[k]))}catch(e){}softRender()}}
+    },()=>{ui.syncNote='Saved on this device only.'});
+  }
+  setTimeout(()=>{if(!KEYS.every(x=>ready[x])){ui.syncNote=m.fail;if(ui.tab==='prefs')render()}},10000);
+}
+/* ---------- Household sharing (standalone site only) ---------- */
+const HH={code:(()=>{try{return localStorage.getItem('mp.hh')||''}catch(e){return ''}})(),busy:false,err:'',on:false};
+const hhOK=()=>!window.claude?.use&&!!window.MP_FB;
+const fmtCode=c=>c.slice(0,5)+'-'+c.slice(5);
+const cleanCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function hhDb(){if(!window.HHinit)await new Promise((res,rej)=>{const x=document.createElement('script');x.src='firebase.js';x.onload=res;x.onerror=()=>rej(new Error('load'));document.head.appendChild(x)});return window.HHinit(window.MP_FB)}
+async function connectHH(fresh){
+  if(!hhOK()||!HH.code)return;const code=HH.code;
+  ui.syncNote='Connecting to your household…';if(ui.tab==='prefs')render();
+  try{const f=await hhDb();db={doc:p=>f.doc(p.replace(/^data\/users\/[^/]+\//,'households/'+code+'/data/'))};uid=code;HH.on=true;
+    attach({wait:'Connecting to your household…',ok:'Shared with your household. Changes show up on every phone that joined.',fail:'Could not reach your household yet. Changes are saved on this phone and will sync when you are back online.',
+      onReady:fresh?()=>{for(const k of KEYS){dirty[k]=true;flush(k)}}:null});
+  }catch(e){ui.syncNote='Could not reach your household. Changes are saved on this phone.';if(ui.tab==='prefs')render()}}
+async function hhCreate(){if(HH.busy)return;HH.busy=true;HH.err='';render();
+  const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';const b=crypto.getRandomValues(new Uint8Array(10));const code=[...b].map(x=>A[x%A.length]).join('');
+  try{await hhDb();HH.code=code;localStorage.setItem('mp.hh',code);HH.busy=false;await connectHH(true);toast('Household created. Share the code with your family.')}
+  catch(e){HH.busy=false;HH.err='Could not create a household. Check your internet connection and try again.';render()}}
+async function hhJoin(raw){const code=cleanCode(raw);if(HH.busy)return;
+  if(code.length!==10){HH.err='Household codes have 10 letters and numbers, like ABCDE-23456.';render();return}
+  HH.busy=true;HH.err='';render();
+  try{const f=await hhDb();if(!(await f.exists('households/'+code+'/data/settings'))){HH.busy=false;HH.err='No household found with that code. Check it and try again.';render();return}
+    localStorage.setItem('mp.hh',code);location.replace(location.pathname+'#prefs');location.reload()}
+  catch(e){HH.busy=false;HH.err='Could not reach the household. Check your internet connection and try again.';render()}}
+let leaveArm=0;function confirmLeave(){if(Date.now()-leaveArm<4000)return true;leaveArm=Date.now();toast('Tap Leave household again to stop sharing on this phone.');return false}
+function hhSection(){if(!hhOK())return '';
+  if(HH.code){const link=location.origin+location.pathname+'?join='+HH.code;
+    return `<div class="sec"><h3>Your household</h3><p class="muted small">Everyone who joins sees and edits the same plan, grocery list, settings and recipes.</p>
+    <p style="margin:0 0 4px">Household code</p><p class="hhcode">${fmtCode(HH.code)}</p>
+    <div class="row"><button class="btn pri" data-act="hhshare" data-v="${esc(link)}">Invite someone</button><button class="btn" data-act="hhleave">Leave household</button></div></div>`}
+  return `<div class="sec"><h3>Share with your household</h3><p class="muted small">Plan meals together. Create a household on one phone, then join it from the others with the code. No account needed.</p>
+   <div class="row"><button class="btn pri" data-act="hhcreate" ${HH.busy?'disabled':''}>Create a household</button>${HH.busy?'<span class="spin"></span>':''}</div>
+   <form class="row" id="hhf" style="margin-top:12px" autocomplete="off"><input type="text" id="hhc" placeholder="Have a code? Enter it here" aria-label="Household code" value="${esc(ui.joinPrefill||'')}" style="flex:1 1 200px;text-transform:uppercase"><button class="btn" type="submit" ${HH.busy?'disabled':''}>Join</button></form>
+   <p class="muted small" style="margin:6px 0 0">Joining replaces the plan and lists on this phone with the household's.</p>
+   ${HH.err?`<p class="err" role="alert">${esc(HH.err)}</p>`:''}</div>`}
 let pend=false;
 function softRender(){const a=document.activeElement;if((a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='checkbox')||!cookEl.hidden){pend=true;return}render()}
 document.addEventListener('focusout',()=>{if(pend){pend=false;setTimeout(()=>{const a=document.activeElement;if((!a||!/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&cookEl.hidden)render();else pend=true},50)}});
@@ -757,7 +795,7 @@ function vGrocery(){
 function vPrefs(){
   const st=S.settings;
   const tags=(arr,act)=>arr.map((t,i)=>`<span class="tag">${esc(t)}<button data-act="${act}" data-i="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('');
-  return `<h2>Settings</h2><p class="sync">${esc(ui.syncNote)}</p>
+  return `<h2>Settings</h2><p class="sync">${esc(ui.syncNote)}</p>${hhSection()}
   <div class="sec"><h3>Household</h3><p class="muted small">New meals default to this many servings. You can change it when you add a recipe to your plan.</p>
    <span class="step"><button data-act="hh" data-v="-1" aria-label="Fewer people">−</button><span>${st.hh} servings</span><button data-act="hh" data-v="1" aria-label="More people">+</button></span></div>
   <div class="sec"><h3>Diet</h3><div class="chips">${Object.entries(DIETS).map(([k,[l]])=>`<button class="chip" data-act="diet" data-v="${k}" aria-pressed="${st.diet===k}">${l}</button>`).join('')}</div></div>
@@ -973,6 +1011,10 @@ function act(a,el){
    case 'style':tog(ui.f.style,v);ui.page=1;break;
    case 'prot':tog(ui.f.prot,v);ui.page=1;break;
    case 'cu':ui.f.cu=ui.f.cu===v?'':v;ui.page=1;break;
+   case 'hhcreate':hhCreate();return;
+   case 'hhleave':{if(!confirmLeave()){return}localStorage.removeItem('mp.hh');location.reload();return}
+   case 'hhshare':{const link=v,txt=`Join our meal plan: open ${link} or enter code ${fmtCode(HH.code)} in Settings.`;
+     if(navigator.share)navigator.share({title:'Meal planner',text:txt,url:link}).catch(()=>{});else (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>toast('Invite copied. Paste it in a text message.'),()=>toast('Code: '+fmtCode(HH.code)));return}
    case 'acpick':{const fr=el.dataset.for;const box=document.getElementById(fr+'-l');if(box)box.hidden=true;
      if(fr==='cuq'){ui.f.cu=v;ui.page=1;break}
      if(fr==='xn'){const i=document.getElementById('xn');i.value=cap(v);setDept(v);document.getElementById('xq').focus();return}
@@ -1072,6 +1114,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='wq')ui.web.q=t.value;if(t.id==='pt')ui.web.paste=t.value;
 });
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const st=S.settings;
+  if(f.id==='hhf'){hhJoin(document.getElementById('hhc').value);return}
   if(f.id==='xf'){let n=document.getElementById('xn').value.trim();if(!n)return;if(!ui.xdMan&&deptOf(n)==='ot'){const m=acMatch('xn',n.toLowerCase())[0];if(m&&m[0].startsWith(n.toLowerCase()))n=m[0]}const d=ui.xdMan?document.getElementById('xd').value:deptOf(n);ui.xdMan=false;S.grocery.extras.push({id:uidgen(),n:cap(n),q:document.getElementById('xq').value.trim(),d});save('grocery');render();toast(`Added to ${DEPTS[d]}`);document.getElementById('xn').focus()}
   if(f.id==='disf')addTerm('dis',document.getElementById('dis').value);
   if(f.id==='stf')addTerm('sti',document.getElementById('sti').value);
@@ -1102,7 +1145,8 @@ function start(data){
   if(data&&data.f)ui.f=data.f;
   route();
   if(ui.draft)openForm();
-  loadSite();connect();
+  try{const q=new URLSearchParams(location.search).get('join');if(q&&hhOK()&&!HH.code){ui.joinPrefill=fmtCode(cleanCode(q));history.replaceState(null,'',location.pathname+'#prefs');route()}}catch(e){}
+  loadSite();connect();connectHH(false);
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({draft:ui.draft,f:ui.f}));
