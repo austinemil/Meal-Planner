@@ -599,7 +599,7 @@ function fix(){const st=S.settings;
   if(!S.recipes.photos)S.recipes.photos={};
 }
 fix();
-const ui={tab:'recipes',q:'',meal:'all',targetDate:null,pick:null,pastOpen:false,xdMan:false,disErr:'',stErr:'',sheetPid:null,f:{style:[],prot:[],cu:'',src:'all',pantry:false,sort:'rec'},showF:false,page:1,draft:null,openId:null,sheetSv:null,addMode:'web',web:{q:'',busy:false,res:[],err:'',paste:''},syncNote:'Saved on this device.'};
+const ui={tab:'recipes',q:'',meal:'all',targetDate:null,pick:null,pastOpen:false,xdMan:false,disErr:'',stErr:'',sheetPid:null,f:{style:[],prot:[],cu:'',src:'all',pantry:false,rt:0,sort:'rec'},showF:false,page:1,draft:null,openId:null,sheetSv:null,addMode:'web',web:{q:'',busy:false,res:[],err:'',paste:''},syncNote:'Saved on this device.'};
 let db=null,uid=null,assets=null,sample=null,canSearch=false;const ready={},writing={},dirty={};
 function save(k){
   try{localStorage.setItem('mp.'+k,JSON.stringify(S[k]))}catch(e){}
@@ -828,17 +828,18 @@ function filtered(){
   if(f.style.length)list=list.filter(r=>f.style.every(s=>r.tg.includes(s)));
   if(f.prot.length)list=list.filter(r=>f.prot.includes(r.pr));
   if(f.cu)list=list.filter(r=>r.cu===f.cu);
+  if(+f.rt)list=list.filter(r=>r.rt&&r.rt.v>=+f.rt);
   if(q){const words=q.split(/\s+/);list=list.filter(r=>words.every(w=>r.hay.includes(w)))}
   let rows=list.map(r=>({r,c:conflicts(r),m:(f.pantry||f.sort==='need')?missing(r):0}));
   if(f.pantry)rows=rows.filter(x=>x.m<=3);
   const hidden=st.mode==='hide'?rows.filter(x=>x.c.length).length:0;
   if(st.mode==='hide')rows=rows.filter(x=>!x.c.length);
   const so=f.sort;
-  rows.sort((a,b)=>(st.mode==='warn'?(a.c.length>0)-(b.c.length>0):0)||(so==='az'?a.r.n.localeCompare(b.r.n):so==='quick'?a.r.min-b.r.min:so==='need'?a.m-b.m:(S.recipes.favs.includes(b.r.id)-S.recipes.favs.includes(a.r.id))||(!!imgSrc(b.r)-!!imgSrc(a.r))||((b.r.rt?1:0)-(a.r.rt?1:0))||(hsh(a.r.id)-hsh(b.r.id))));
+  rows.sort((a,b)=>(st.mode==='warn'?(a.c.length>0)-(b.c.length>0):0)||(so==='az'?a.r.n.localeCompare(b.r.n):so==='top'?((b.r.rt?b.r.rt.v+Math.log10(1+b.r.rt.n)/10:0)-(a.r.rt?a.r.rt.v+Math.log10(1+a.r.rt.n)/10:0)):so==='quick'?a.r.min-b.r.min:so==='need'?a.m-b.m:(S.recipes.favs.includes(b.r.id)-S.recipes.favs.includes(a.r.id))||(!!imgSrc(b.r)-!!imgSrc(a.r))||((b.r.rt?1:0)-(a.r.rt?1:0))||(hsh(a.r.id)-hsh(b.r.id))));
   return {rows,hidden};
 }
 const DAYSEED=new Date().toDateString();const hsh=id=>{let h=0;const t=id+DAYSEED;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h};
-const nF=()=>ui.f.style.length+ui.f.prot.length+(ui.f.cu?1:0)+(ui.f.src!=='all'?1:0)+(ui.f.pantry?1:0);
+const nF=()=>ui.f.style.length+ui.f.prot.length+(ui.f.cu?1:0)+(ui.f.src!=='all'?1:0)+(ui.f.pantry?1:0)+(+ui.f.rt?1:0);
 function vRecipes(){
   const st=S.settings,f=ui.f;const {rows,hidden}=filtered();const per=36,shown=rows.slice(0,ui.page*per);
   const cuisines=[...new Set(allRecipes().filter(r=>st.meals.includes(r.meal)).map(r=>r.cu))].sort();
@@ -849,12 +850,13 @@ function vRecipes(){
   return `<div class="row"><h2 class="sp">Pick this week's meals</h2><button class="btn" data-act="newrec">+ Add recipes</button></div>
   <div class="row"><input type="search" id="q" placeholder="Search recipes or ingredients" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 240px">
   <button class="btn" data-act="togf" aria-expanded="${ui.showF}">Filters${nF()?' ('+nF()+')':''}</button>
-  <select id="sort" data-act="sort" aria-label="Sort recipes">${[['rec','Sort: Recommended'],['quick','Sort: Quickest'],['need','Sort: Fewest to buy'],['az','Sort: A to Z']].map(([v,l])=>`<option value="${v}" ${f.sort===v?'selected':''}>${l}</option>`).join('')}</select></div>
+  <select id="sort" data-act="sort" aria-label="Sort recipes">${[['rec','Sort: Recommended'],['quick','Sort: Quickest'],['need','Sort: Fewest to buy'],['top','Sort: Top rated'],['az','Sort: A to Z']].map(([v,l])=>`<option value="${v}" ${f.sort===v?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="cur"><div class="acw"><input type="search" id="cuq" placeholder="Search cuisines" value="${esc(f.cu)}" aria-label="Search cuisines" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="cuq-l" aria-expanded="false"><ul class="acl" id="cuq-l" hidden></ul></div>
   <div class="chips scroll" role="group" aria-label="Popular cuisines">${QC.map(c=>ch('cu',c,c,f.cu===c)).join('')}</div></div>
   <div class="chips" style="margin-top:10px">${ch('meal','all','All',ui.meal==='all')}${st.meals.map(k=>ch('meal',k,MEALS[k],ui.meal===k)).join('')}${ch('pantry','1','Mostly pantry staples',f.pantry)}${ch('src','fav','♥ Favorites',f.src==='fav')}</div>
   ${ui.showF?`<div class="flt" id="flt"><h4>Style</h4><div class="chips">${Object.entries(STYLES).map(([k,l])=>ch('style',k,l,f.style.includes(k))).join('')}</div>
   <h4>Main ingredient</h4><div class="chips">${Object.entries(PROTS).map(([k,l])=>ch('prot',k,l,f.prot.includes(k))).join('')}</div>
+  <h4>Rating</h4><div class="chips">${[[0,'Any'],[4,'★ 4 and up'],[4.5,'★ 4.5 and up']].map(([k,l])=>ch('rt',k,l,(+f.rt||0)===k)).join('')}</div>
   <h4>Where recipes come from</h4><div class="chips">${ch('src','all','All',f.src==='all')}${ch('src','base','Quick classics',f.src==='base')}${ch('src','site','From recipe sites',f.src==='site')}${ch('src','mine','My recipes',f.src==='mine')}</div>
   <div class="row" style="margin-top:12px"><button class="btn sm" data-act="clearf">Clear filters</button><span class="muted small">"Mostly pantry staples" means 3 or fewer things you'd need to buy, based on the pantry list in Settings.</span></div></div>`:''}
   ${siteState==='loading'||hidden?`<p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${hidden?'Some recipes are hidden by your settings (<a href="#prefs">change</a>)':''}</p>`:''}
@@ -1134,6 +1136,7 @@ function act(a,el){
    case 'togf':ui.showF=!ui.showF;break;
    case 'style':tog(ui.f.style,v);ui.page=1;break;
    case 'prot':tog(ui.f.prot,v);ui.page=1;break;
+   case 'rt':ui.f.rt=+v||0;ui.page=1;break;
    case 'cu':ui.f.cu=ui.f.cu===v?'':v;ui.page=1;if(ui.f.cu&&STANDALONE&&spKey()){render();onlSearch(false);return}break;
    case 'hhcreate':hhCreate();return;
    case 'hhleave':{if(!confirmLeave()){return}localStorage.removeItem('mp.hh');location.reload();return}
@@ -1161,7 +1164,7 @@ function act(a,el){
    case 'sort':ui.f.sort=el.value;ui.page=1;break;
    case 'src':ui.f.src=ui.f.src===v?'all':v;ui.page=1;break;
    case 'pantry':ui.f.pantry=!ui.f.pantry;ui.page=1;break;
-   case 'clearf':ui.f={style:[],prot:[],cu:'',src:'all',pantry:false,sort:ui.f.sort};ui.page=1;break;
+   case 'clearf':ui.f={style:[],prot:[],cu:'',src:'all',pantry:false,rt:0,sort:ui.f.sort};ui.page=1;break;
    case 'more':ui.page++;break;
    case 'fav':{keepWeb(id);tog(S.recipes.favs,id);save('recipes');break}
    case 'onl':onlSearch(false);return;
