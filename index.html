@@ -551,9 +551,13 @@ const kfmt=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).to
 function rtBadge(r){const t=r.rt;return t&&t.v?` · <span class="rt" aria-label="Rated ${t.v} out of 5${t.n?` from ${t.n} ${t.k}`:''}">★ ${t.v.toFixed(1)}${t.n?` <span class="muted">(${kfmt(t.n)})</span>`:''}</span>`:''}
 function rtLine(r){const t=r.rt;if(!t||!t.v)return '';const full=Math.round(t.v);return `<p class="rtl"><span class="stars" aria-hidden="true">${'★'.repeat(full)}<span class="off">${'★'.repeat(5-full)}</span></span> <b>${t.v.toFixed(1)}</b> <span class="muted small">${t.n?`from ${t.n.toLocaleString()} ${t.k}`:''}${t.by?` on ${esc(t.by)}`:''}</span></p>`}
 function libRender(){if(cookEl.hidden&&sheet.hidden&&ui.tab!=='prefs'&&document.activeElement?.id!=='q')render()}
-async function loadLib(){if(!STANDALONE||!window.MP_FB)return;let ch=false;
+async function loadPacks(){try{const ix=await (await fetch('data/lib/index.json',{cache:'no-cache'})).json();let known={};try{known=JSON.parse(localStorage.getItem('mp.packs')||'{}')}catch(e){}
+  for(const p of ix.packs||[]){if(!/^p\d+\.json$/.test(p.f)||known[p.f]===p.h)continue;
+    try{const arr=await (await fetch('data/lib/'+p.f+'?v='+encodeURIComponent(p.h))).json();const add=[];for(const x of arr){const r=libPut(x);if(r)add.push(r)}
+      if(add.length){await idbPut(add).catch(()=>{});libRender()}known[p.f]=p.h;localStorage.setItem('mp.packs',JSON.stringify(known))}catch(e){}}}catch(e){}}
+async function loadLib(){if(!STANDALONE)return;let ch=false;
   try{for(const x of await idbAll())if(libPut(x))ch=true}catch(e){}
-  if(ch)libRender();ch=false;
+  if(ch)libRender();ch=false;await loadPacks();if(!window.MP_FB)return;
   let since=+localStorage.getItem('mp.libat')||0;
   try{const f=await hhDb();for(let k=0;k<40;k++){const got=await f.since('library',since,500);const add=[];
     for(const d of got){since=Math.max(since,d.at);try{const x=JSON.parse(d.data.r);x.id=d.id;const r=libPut(x);if(r)add.push(r)}catch(e){}}
