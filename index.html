@@ -518,6 +518,22 @@ const BIMG={r1:'176.0',r2:'127.0',r3:'322.1',r4:'337.1',r5:'177.0',r6:'67.1',r7:
 function mkBase(a){const[id,n,meal,min,sv,cu,ing,st]=a;return norm({id,n,meal,min,sv,cu,img:BIMG[id]||'',hide:!BIMG[id],ing:ing.split(';').map(parseLine).filter(Boolean),st:st.split('|')},'base')}
 const BASE=R0.map(mkBase);
 let SITE=[];let siteState='loading';
+/* Shared online library: every recipe pulled from the web is kept in Firestore library/{id} for everyone */
+let LIB=[];const LIBIDS=new Set();
+function libPut(x){const r=spSafe(x);if(!r||!r.ing.length||LIBIDS.has(r.id))return null;LIBIDS.add(r.id);LIB.push(norm(r,'site'));ALL=null;return r}
+const idb=(()=>{let p;return ()=>p||(p=new Promise((res,rej)=>{const q=indexedDB.open('mp-lib',1);q.onupgradeneeded=()=>q.result.createObjectStore('r');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))})();
+async function idbAll(){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('r').objectStore('r').getAll();t.onsuccess=()=>res(t.result||[]);t.onerror=()=>rej(t.error)})}
+async function idbPut(list){if(!list.length)return;const db=await idb();return new Promise(res=>{const tx=db.transaction('r','readwrite');const st=tx.objectStore('r');list.forEach(x=>st.put(x,x.id));tx.oncomplete=res;tx.onerror=res;tx.onabort=res})}
+async function libShare(list){if(!window.MP_FB||!list.length)return;idbPut(list).catch(()=>{});try{const f=await hhDb();await Promise.all(list.map(x=>f.stamp('library/'+x.id)({r:JSON.stringify(x)}).catch(()=>{})))}catch(e){}}
+function libRender(){if(cookEl.hidden&&sheet.hidden&&ui.tab!=='prefs'&&document.activeElement?.id!=='q')render()}
+async function loadLib(){if(!STANDALONE||!window.MP_FB)return;let ch=false;
+  try{for(const x of await idbAll())if(libPut(x))ch=true}catch(e){}
+  if(ch)libRender();ch=false;
+  let since=+localStorage.getItem('mp.libat')||0;
+  try{const f=await hhDb();for(let k=0;k<40;k++){const got=await f.since('library',since,500);const add=[];
+    for(const d of got){since=Math.max(since,d.at);try{const x=JSON.parse(d.data.r);x.id=d.id;const r=libPut(x);if(r)add.push(r)}catch(e){}}
+    if(add.length){ch=true;await idbPut(add).catch(()=>{})}localStorage.setItem('mp.libat',String(since));if(got.length<500)break}}catch(e){}
+  if(ch)libRender()}
 
 /* ---------- Dates (weeks run Sunday to Saturday) ---------- */
 const p2=n=>String(n).padStart(2,'0');
@@ -633,8 +649,8 @@ document.addEventListener('focusout',()=>{if(pend){pend=false;setTimeout(()=>{co
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const httpsOnly=u=>/^https:\/\//i.test(u||'')?u:'';
-let MINE=[];function syncMine(){MINE=S.recipes.list.map(r=>norm(r,'mine'))}
-const allRecipes=()=>BASE.concat(SITE,MINE);
+let MINE=[],ALL=null;function syncMine(){MINE=S.recipes.list.map(r=>norm(r,'mine'));ALL=null}
+const allRecipes=()=>ALL||(ALL=(()=>{const m=new Set(MINE.map(r=>r.id));return BASE.concat(SITE,LIB.filter(r=>!m.has(r.id)),MINE)})());
 const byId=id=>allRecipes().find(r=>r.id===id)||ONL.res.find(r=>r.id===id);
 const uidgen=()=>Math.random().toString(36).slice(2,10);
 function frac(x){
@@ -698,10 +714,10 @@ function buildList(){
 /* ---------- Online recipes (Spoonacular, standalone site only) ---------- */
 const STANDALONE=!window.claude?.use;
 const ONL={res:[],busy:false,err:'',key:'',off:0,more:false,cache:{}};
-const SPTTL=3600e3; /* Spoonacular terms: shared results are kept for 1 hour */
+const SPTTL=Infinity; /* Austin chose to keep online results for good */
 function spHash(t){let h=2166136261,g=5381;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h=Math.imul(h^c,16777619);g=Math.imul(g,33)^c}return (h>>>0).toString(36)+(g>>>0).toString(36)}
 function spSafe(x){if(!x||typeof x!=='object')return null;const str=v=>typeof v==='string'?v.slice(0,3000):'',https=v=>/^https:\/\//.test(v||'')?String(v):'';
-  return {id:'sp'+(+x.spid||0),spid:+x.spid||0,n:str(x.n)||'Recipe',meal:'bdlsx'.includes(x.meal)&&x.meal.length===1?x.meal:'d',min:+x.min||30,sv:+x.sv||4,cu:str(x.cu)||'Other',img:https(x.img),src:https(x.src),
+  return {id:/^(sp\d{1,12}|ln[a-z0-9]{6,24})$/.test(x.id||'')?x.id:'sp'+(+x.spid||0),spid:+x.spid||0,n:str(x.n)||'Recipe',meal:'bdlsx'.includes(x.meal)&&x.meal.length===1?x.meal:'d',min:+x.min||30,sv:+x.sv||4,cu:str(x.cu)||'Other',img:https(x.img),src:https(x.src),
     ing:(Array.isArray(x.ing)?x.ing:[]).slice(0,60).map(i=>({q:+i.q||0,u:str(i.u),n:str(i.n).toLowerCase(),note:''})).filter(i=>i.n),st:(Array.isArray(x.st)?x.st:[]).slice(0,40).map(str).filter(Boolean)}}
 async function spShared(key){if(!window.MP_FB)return null;try{const f=await hhDb();const c=await f.get('spcache/'+spHash(key));if(c&&Date.now()-(+c.at||0)<SPTTL&&typeof c.d==='string')return JSON.parse(c.d)}catch(e){}return null}
 async function spShare(key,d){if(!window.MP_FB)return;try{const f=await hhDb();await f.doc('spcache/'+spHash(key)).set({at:Date.now(),d:JSON.stringify(d)})}catch(e){}}
@@ -735,7 +751,7 @@ async function onlSearch(more){const key=spKey();if(!key||ONL.busy)return;ONL.bu
     if(r.status===401)throw new Error('That Spoonacular key was not accepted. Check it in Settings.');
     if(r.status===402)throw new Error('The app has used up today\'s free online searches. They reset tomorrow.');
     if(!r.ok)throw new Error('Online search failed ('+r.status+'). Try again in a minute.');
-    const d=await r.json();const raw=d.r?d.r.map(spSafe).filter(Boolean):(d.results||[]).map(fromSp);if(!hit){const z={r:raw,totalResults:d.totalResults||0};ONL.cache[ck]=z;spShare('s'+ck,{r:raw,t:z.totalResults})}const got=raw.map(x=>norm(x,'web'));
+    const d=await r.json();const raw=d.r?d.r.map(spSafe).filter(Boolean):(d.results||[]).map(fromSp);if(!hit){const z={r:raw,totalResults:d.totalResults||0};ONL.cache[ck]=z;spShare('s'+ck,{r:raw,t:z.totalResults})}const got=raw.map(x=>norm(x,'web'));const fresh=raw.map(libPut).filter(Boolean);libShare(fresh);ONL.added=(more?ONL.added||0:0)+fresh.length;
     ONL.res=ONL.res.concat(got.filter(g=>!ONL.res.some(o=>o.id===g.id)));ONL.off+=12;ONL.more=(d.totalResults||0)>ONL.off;ONL.key=onlLabel();ONL.total=d.totalResults||0;
     if(!got.length)ONL.err='No online recipes matched. Try a different search or fewer filters.';
   }catch(e){ONL.err=e&&e.message&&!/fetch/i.test(e.message)?e.message:'Could not reach the recipe service. Check your internet connection.'}
@@ -748,8 +764,8 @@ function onlSection(){if(!STANDALONE)return '';const st=S.settings;
   const lbl=onlLabel();
   return `<div class="online"><div class="row"><h3 class="sp" style="margin:0">More recipes online</h3><button class="btn pri sm" data-act="onl" ${ONL.busy?'disabled':''}>🔎 Search online for ${esc(lbl)}</button></div>
   ${ONL.busy&&!ONL.res.length?'<p><span class="spin"></span> Searching thousands of recipes…</p>':''}${ONL.err?`<p class="warn" style="display:inline-block">${esc(ONL.err)}</p>`:''}
-  ${ONL.res.length?`<p class="muted small" style="margin:8px 0 0">${ONL.total} online results for ${esc(ONL.key)}. Recipes you add or ♥ are saved to your household.</p><div class="grid">${ONL.res.map(r=>card({r,c:conflicts(r),m:0})).join('')}</div>
-  ${ONL.more?`<div class="row" style="justify-content:center;margin-bottom:16px"><button class="btn" data-act="onlmore" ${ONL.busy?'disabled':''}>${ONL.busy?'<span class="spin"></span> Loading…':'Show more online recipes'}</button></div>`:''}`:''}</div>`}
+  ${ONL.res.length&&!ONL.busy?`<p class="muted small" style="margin:8px 0 0">${ONL.added?`Added ${ONL.added} new recipe${ONL.added===1?'':'s'} for ${esc(ONL.key)}. They're in the list below and saved for everyone.`:`Those online recipes for ${esc(ONL.key)} are already in the list below.`}</p>`:''}
+  ${ONL.res.length&&ONL.more?`<div class="row" style="margin-top:8px"><button class="btn sm" data-act="onlmore" ${ONL.busy?'disabled':''}>${ONL.busy?'<span class="spin"></span> Loading…':'Find more online'}</button></div>`:''}</div>`}
 
 /* ---------- Rendering ---------- */
 const TABS=[['recipes','Recipes','M4 6h16M4 12h16M4 18h10'],['plan','Plan','M5 4h14v16H5zM5 9h14M9 4v5'],['grocery','Groceries','M3 5h3l2 11h11l2-8H7M10 20a1 1 0 100-.1M17 20a1 1 0 100-.1'],['prefs','Settings','M12 8a4 4 0 100 8 4 4 0 000-8zM4 12h2M18 12h2M12 4v2M12 18v2']];
@@ -803,7 +819,7 @@ function vRecipes(){
   <h4>Main ingredient</h4><div class="chips">${Object.entries(PROTS).map(([k,l])=>ch('prot',k,l,f.prot.includes(k))).join('')}</div>
   <h4>Where recipes come from</h4><div class="chips">${ch('src','all','All',f.src==='all')}${ch('src','base','Quick classics',f.src==='base')}${ch('src','site','From recipe sites',f.src==='site')}${ch('src','mine','My recipes',f.src==='mine')}</div>
   <div class="row" style="margin-top:12px"><button class="btn sm" data-act="clearf">Clear filters</button><span class="muted small">"Mostly pantry staples" means 3 or fewer things you'd need to buy, based on the pantry list in Settings.</span></div></div>`:''}
-  <p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${rows.length} recipe${rows.length===1?'':'s'} in the app${(ui.q.trim()||f.cu)&&ONL.res.length&&ONL.key===onlLabel()?` · plus ${ONL.total} online`:''}${hidden?` · ${hidden} hidden by your settings (<a href="#prefs">change</a>)`:''}</p>
+  <p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${rows.length} recipe${rows.length===1?'':'s'} in the app${hidden?` · ${hidden} hidden by your settings (<a href="#prefs">change</a>)`:''}</p>
   ${(ui.q.trim()||f.cu)?onlSection():''}
   <div class="grid" id="list">${shown.length?shown.map(x=>card(x)).join(''):'<div class="empty">No recipes match. Try another search or clear some filters.</div>'}</div>
   ${rows.length>shown.length?`<div class="row" style="justify-content:center;margin-bottom:24px"><button class="btn" data-act="more">Show more (${rows.length-shown.length} left)</button></div>`:''}
@@ -1204,7 +1220,7 @@ async function loadSite(){
     const rd=res.body?.getReader?.();let txt='';
     if(rd){const dec=new TextDecoder();let got=0;for(;;){const{done,value}=await rd.read();if(done)break;got+=value.length;txt+=dec.decode(value,{stream:true});const lm=document.getElementById('loadmsg');if(lm)lm.textContent=`Loading recipes… ${Math.round(got/1024)} KB`}txt+=dec.decode()}
     else txt=await res.text();
-    SITE=JSON.parse(txt).map(r=>norm(r,'site'));siteState='ok';
+    SITE=JSON.parse(txt).map(r=>norm(r,'site'));ALL=null;siteState='ok';
   }catch(e){siteState='err';toast('Could not load the full recipe library. Showing the quick classics.')}
   if(cookEl.hidden&&sheet.hidden)render();else if(!sheet.hidden&&ui.openId&&ui.openId[0]!=='_')openSheet(ui.openId,true);else pend=true;
 }
@@ -1214,7 +1230,7 @@ function start(data){
   route();
   if(ui.draft)openForm();
   try{const q=new URLSearchParams(location.search).get('join');if(q&&hhOK()&&!HH.code){ui.joinPrefill=fmtCode(cleanCode(q));history.replaceState(null,'',location.pathname+'#prefs');route()}}catch(e){}
-  loadSite();connect();connectHH(false);loadAppKey();
+  loadSite();connect();connectHH(false);loadAppKey();loadLib();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({draft:ui.draft,f:ui.f}));
