@@ -237,6 +237,7 @@ ul.ing li em{font-style:normal;color:var(--sub)}
 <input type="file" id="photoIn" accept="image/*" hidden>
 
 <script>window.MP_FB={"apiKey": "AIzaSyDkozNLxhbUdmts8RgSRKe8sn_2ODDj7uk", "authDomain": "meal-planner-391c6.firebaseapp.com", "projectId": "meal-planner-391c6", "storageBucket": "meal-planner-391c6.firebasestorage.app", "messagingSenderId": "146789323201", "appId": "1:146789323201:web:bb97bd95d43a328f1ddf40"};</script>
+<script>window.MP_READER="https://recipe-reader.austinwmiller221.workers.dev/";</script>
 <script>
 {
 /* ---------- Departments ---------- */
@@ -525,6 +526,26 @@ const idb=(()=>{let p;return ()=>p||(p=new Promise((res,rej)=>{const q=indexedDB
 async function idbAll(){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('r').objectStore('r').getAll();t.onsuccess=()=>res(t.result||[]);t.onerror=()=>rej(t.error)})}
 async function idbPut(list){if(!list.length)return;const db=await idb();return new Promise(res=>{const tx=db.transaction('r','readwrite');const st=tx.objectStore('r');list.forEach(x=>st.put(x,x.id));tx.oncomplete=res;tx.onerror=res;tx.onabort=res})}
 async function libShare(list){if(!window.MP_FB||!list.length)return;idbPut(list).catch(()=>{});try{const f=await hhDb();await Promise.all(list.map(x=>f.stamp('library/'+x.id)({r:JSON.stringify(x)}).catch(()=>{})))}catch(e){}}
+const READER=()=>STANDALONE&&typeof window.MP_READER==='string'&&/^https:\/\//.test(window.MP_READER)?window.MP_READER:'';
+function guessCu(t,dflt){t=String(t||'').toLowerCase();const G=[['Mexican',/taco|tortilla|enchilad|birria|quesadill|salsa|burrito|tamale|pozole|carnitas|al pastor|chipotle|elote|fajita|jalape/],['Italian',/pasta|spaghetti|lasagn|risotto|parmesan|marinara|gnocchi|pesto|carbonara/],['Chinese',/stir[ -]?fr|soy sauce|wok|lo mein|chow mein|dumpling|bok choy|hoisin|szechuan|sichuan|fried rice/],['Japanese',/miso|teriyaki|ramen|sushi|katsu|udon|mirin/],['Thai',/thai|pad |fish sauce|lemongrass|green curry|red curry/],['Indian',/curry|masala|garam|tandoori|naan|paneer|dal\b|biryani/],['Greek',/feta|tzatziki|gyro|souvlaki/],['Korean',/gochujang|kimchi|bulgogi|korean/]];for(const[c,re]of G)if(re.test(t))return c;return dflt}
+function linkMeal(c){c=String(c||'').toLowerCase();return /breakfast|brunch/.test(c)?'b':/dessert|baking|cookie|cake|pie|sweet/.test(c)?'x':/side|appetizer|snack|starter/.test(c)?'s':/salad|soup|sandwich|lunch/.test(c)?'l':'d'}
+async function importLink(u){const w=ui.web;w.link=null;
+  if(!/^https:\/\/\S+\.\S+/i.test(u)){w.err='Paste the full link, starting with https://';openAdd();return}
+  w.busy=true;w.err='';openAdd();
+  try{let d={};try{const r=await fetch(READER()+'?url='+encodeURIComponent(u));d=await r.json()}catch(e){throw new Error('Could not reach the recipe reader. Check your internet connection.')}
+    if(!d.ok&&d.partial&&d.recipe){const x=d.recipe;w.busy=false;
+      ui.draft={id:'',n:String(x.name||''),meal:'d',min:30,sv:4,cu:guessCu(x.name+' '+(x.ingredients||[]).join(' ')+' '+(d.text||''),''),ing:(x.ingredients||[]).join('\n'),st:(x.steps||[]).length?x.steps.join('\n'):String(d.text||''),src:httpsOnly(x.url)||u};
+      ui.addMode='type';openForm();toast("This video doesn't have the recipe written out. Fill in what's missing, then save it.");return}
+    if(!d.ok||!d.recipe)throw new Error(d.error||'Could not read a recipe on that page.');
+    const x=d.recipe,url=httpsOnly(x.url)||u;const id='ln'+spHash(url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase());
+    const known=[...new Set(allRecipes().map(r=>r.cu).concat(SPC))];const cu=known.find(k=>k.toLowerCase()===String(x.cuisine||'').toLowerCase())||guessCu(x.name+' '+(x.ingredients||[]).join(' '),'Other');
+    const raw={id,n:String(x.name||'Recipe'),meal:linkMeal(x.category+' '+x.name),min:+x.minutes||30,sv:+x.servings||4,cu,img:x.image||'',src:url,
+      ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[]};
+    if(!raw.ing.length||!raw.st.length)throw new Error("That page doesn't list ingredients and steps the app can read. You can add it with \"Type it in\" instead.");
+    const had=LIBIDS.has(id);const safe=libPut(raw);if(safe)libShare([safe]);
+    w.link={id,n:raw.n,dup:had&&!safe};w.url='';
+  }catch(e){w.err=e.message||'Could not import that recipe.'}
+  w.busy=false;if(ui.openId==='__add')openAdd();render()}
 function libRender(){if(cookEl.hidden&&sheet.hidden&&ui.tab!=='prefs'&&document.activeElement?.id!=='q')render()}
 async function loadLib(){if(!STANDALONE||!window.MP_FB)return;let ch=false;
   try{for(const x of await idbAll())if(libPut(x))ch=true}catch(e){}
@@ -819,7 +840,7 @@ function vRecipes(){
   <h4>Main ingredient</h4><div class="chips">${Object.entries(PROTS).map(([k,l])=>ch('prot',k,l,f.prot.includes(k))).join('')}</div>
   <h4>Where recipes come from</h4><div class="chips">${ch('src','all','All',f.src==='all')}${ch('src','base','Quick classics',f.src==='base')}${ch('src','site','From recipe sites',f.src==='site')}${ch('src','mine','My recipes',f.src==='mine')}</div>
   <div class="row" style="margin-top:12px"><button class="btn sm" data-act="clearf">Clear filters</button><span class="muted small">"Mostly pantry staples" means 3 or fewer things you'd need to buy, based on the pantry list in Settings.</span></div></div>`:''}
-  <p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${rows.length} recipe${rows.length===1?'':'s'} in the app${hidden?` · ${hidden} hidden by your settings (<a href="#prefs">change</a>)`:''}</p>
+  ${siteState==='loading'||hidden?`<p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${hidden?'Some recipes are hidden by your settings (<a href="#prefs">change</a>)':''}</p>`:''}
   ${(ui.q.trim()||f.cu)?onlSection():''}
   <div class="grid" id="list">${shown.length?shown.map(x=>card(x)).join(''):'<div class="empty">No recipes match. Try another search or clear some filters.</div>'}</div>
   ${rows.length>shown.length?`<div class="row" style="justify-content:center;margin-bottom:24px"><button class="btn" data-act="more">Show more (${rows.length-shown.length} left)</button></div>`:''}
@@ -945,9 +966,15 @@ function closeSheet(){sheet.hidden=true;ui.openId=null;ui.draft=null;if(lastFocu
 /* ---------- Add recipes: web search / paste / type ---------- */
 function openAdd(){
   ui.openId='__add';if(sheet.hidden)lastFocus=document.activeElement;const w=ui.web;const m=ui.addMode;
-  const seg=[['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>sample||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${m===k}">${l}</button>`).join('');
+  const seg=[['link','Import from a link'],['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>k==='link'?!!READER():sample||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${m===k}">${l}</button>`).join('');
   let body='';
-  if(m==='web'){
+  if(m==='link'){const L=w.link;
+    body=`<form class="form" id="lf"><label>Paste a link to a recipe from a cooking site, TikTok or YouTube<input type="url" id="lu" inputmode="url" autocomplete="off" placeholder="https://..." value="${esc(w.url||'')}"></label>
+    <div class="row"><button class="btn pri" type="submit" ${w.busy?'disabled':''}>Import recipe</button>${w.busy?'<span class="spin"></span> Reading the recipe…':''}</div>
+    <p class="muted small">The recipe is added to the app for everyone, with a link back to the site it came from. To add your own family recipe, use "Type it in".</p>
+    ${w.err?`<p class="warn">${esc(w.err)}</p>`:''}</form>
+    ${L?`<div class="wr"><h3>${esc(L.n)}</h3><p class="meta" style="margin:0 0 8px">${L.dup?'This recipe was already in the app.':'Added to the app for everyone.'}</p><div class="row"><button class="btn pri sm" data-act="open" data-id="${esc(L.id)}">Open recipe</button><button class="btn sm" data-act="add" data-id="${esc(L.id)}">Add to plan</button></div></div>`:''}`;
+  }else if(m==='web'){
     body=!sample?`<p class="muted">Recipe search uses Claude and works when this app is open in Claude while you're signed in.</p>`:!canSearch?`<p class="muted">Web search isn't available on your account here. You can still paste a recipe from any site.</p>`:
     `<form class="row" id="wf"><input type="search" id="wq" value="${esc(w.q)}" placeholder="e.g. crockpot chicken tortilla soup" aria-label="Recipe to search for" style="flex:1 1 240px"><button class="btn pri" type="submit" ${w.busy?'disabled':''}>Search</button></form>
     <p class="muted small">Claude searches sites like Allrecipes, BBC Good Food, Budget Bytes and Simply Recipes, then brings back recipes you can save to your library.</p>
@@ -968,7 +995,7 @@ function openAdd(){
 function openForm(r){
   ui.openId='__form';if(sheet.hidden)lastFocus=document.activeElement;
   const d=ui.draft||(ui.draft=r?{id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,ing:r.ing.map(i=>i.raw||((i.q?frac(i.q)+' ':'')+(i.u?i.u+' ':'')+i.n)).join('\n'),st:r.st.join('\n'),src:r.src||''}:{id:'',n:'',meal:'d',min:30,sv:4,cu:'American',ing:'',st:'',src:''});
-  const seg=r||d.id?'':`<div class="seg">${[['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>window.claude?.use||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${k==='type'}">${l}</button>`).join('')}</div>`;
+  const seg=r||d.id?'':`<div class="seg">${[['link','Import from a link'],['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>k==='link'?!!READER():window.claude?.use||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${k==='type'}">${l}</button>`).join('')}</div>`;
   const cus=[...new Set(Object.keys(CUIS).concat(d.cu||[]))];
   sin.innerHTML=`<div class="hd"><h2 id="sheetTitle">${d.id?'Edit recipe':'Add recipes'}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
   <form class="bd form" id="rf">${seg}<label>Recipe name<input type="text" id="f-n" value="${esc(d.n)}" required></label>
@@ -1133,7 +1160,7 @@ function act(a,el){
    case 'got':{tog(cook.got,+v);return}
    case 'tstart':startTimer(+v);drawCook();return;
    case 'tstop':stopTimer();drawCook();return;
-   case 'newrec':ui.draft=null;ui.web.err='';ui.addMode=ui.addMode||'web';if(!window.claude?.use)ui.addMode='type';openAdd();return;
+   case 'newrec':ui.draft=null;ui.web.err='';ui.web.link=null;ui.addMode=ui.addMode||(READER()?'link':'web');if(!window.claude?.use&&ui.addMode!=='type')ui.addMode=READER()?'link':'type';openAdd();return;
    case 'addmode':ui.addMode=v;ui.web.err='';if(v!=='type')ui.draft=null;openAdd();return;
    case 'cancelweb':webAbort?.abort();return;
    case 'saveweb':{const x=ui.web.res[+el.dataset.i];if(!x)return;storeRecipe({...x.raw,ing:x.raw.ing});x.saved=true;openAdd();toast('Saved to My recipes');render();return}
@@ -1203,6 +1230,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const
   if(f.id==='disf')addTerm('dis',document.getElementById('dis').value);
   if(f.id==='stf')addTerm('sti',document.getElementById('sti').value);
   if(f.id==='wf'){const q=document.getElementById('wq').value.trim();if(q&&sample&&!ui.web.busy)webSearch(q)}
+  if(f.id==='lf'){const u=document.getElementById('lu').value.trim();ui.web.url=u;if(!ui.web.busy)importLink(u)}
   if(f.id==='pf'){const t=document.getElementById('pt').value.trim();if(t&&sample&&!ui.web.busy)importPaste(t)}
   if(f.id==='rf'){const d=ui.draft;const g=x=>document.getElementById('f-'+x).value;
     const r={id:d.id||'c'+uidgen(),n:g('n').trim()||'My recipe',meal:g('meal'),min:Math.max(1,+g('min')||30),sv:Math.max(1,+g('sv')||4),cu:g('cu'),src:d.src||'',ing:g('ing').split('\n').map(parseLine).filter(Boolean),st:g('st').split('\n').map(s=>s.trim()).filter(Boolean)};
