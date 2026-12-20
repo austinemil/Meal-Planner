@@ -761,7 +761,7 @@ const siteName=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){
 function buildList(){
   const map={};
   const w0=wkStart(today());
-  for(const it of S.plan.items){if(it.done||it.date<w0)continue;const r=byId(it.rid);if(!r)continue;const f=it.sv/(r.sv||1);
+  for(const it of S.plan.items){if(it.done||it.sh||it.date<w0)continue;const r=byId(it.rid);if(!r)continue;const f=it.sv/(r.sv||1);
     for(const i of r.ing){const kn=i.k||i.n;if(SKIP.has(kn))continue;const g=guess(kn);const key=sing(kn);const e=map[key]||(map[key]={n:kn,d:g.d,vol:0,wt:0,oth:{},from:new Set(),uses:[]});
       const q=(i.q||0)*f;if(q>0){if(VOL[i.u])e.vol+=q*VOL[i.u];else if(WT[i.u])e.wt+=q*WT[i.u];else e.oth[i.u]=(e.oth[i.u]||0)+q}e.from.add(r.n);e.uses.push({rid:r.id,n:r.n,a:q>0?(['pinch','dash','handful'].includes(i.u)?i.u:amt(q,i.u)):(i.note||'as needed')})}}
   const items=Object.entries(map).map(([k,e])=>{const parts=[];
@@ -916,12 +916,13 @@ function vPlan(){
    <button class="btn sm${it.done?' ok':''}" data-act="done" data-id="${it.id}" aria-pressed="${!!it.done}" aria-label="${it.done?'Cooked. Tap to undo':'Mark '+esc(r.n)+' as cooked'}">${it.done?'✓ Cooked':'✓ Done'}</button>
    <button class="x" data-act="rm" data-id="${it.id}" aria-label="Remove ${esc(r.n)}">×</button></span></div>`};
   const cur=its.filter(i=>i.date>=ws&&i.date<=we).sort(so),nxt=its.filter(i=>i.date>we).sort(so);
-  const wks={};its.filter(i=>i.date<ws).forEach(i=>{(wks[wkStart(i.date)]||(wks[wkStart(i.date)]=[])).push(i)});
+  const allDone=cur.length>0&&cur.every(i=>i.done);
+  const wks={};its.filter(i=>i.date<ws||(allDone&&i.date<=we)).forEach(i=>{(wks[wkStart(i.date)]||(wks[wkStart(i.date)]=[])).push(i)});
   const pw=Object.keys(wks).sort().reverse().slice(0,12);
   return `<div class="row" style="align-items:flex-end"><div style="flex:1 1 220px"><h2 style="margin-bottom:2px">This week</h2><p class="muted" style="margin:0">${fmtD(ws)} – ${fmtD(we)} · ${cur.filter(i=>i.done).length} of ${cur.length} cooked</p></div>
   <div class="row"><a class="btn sm" href="#recipes">+ Add meals</a><button class="btn sm" data-act="suggest">Suggest dinners</button><a class="btn pri sm" href="#grocery">Grocery list →</a></div></div>
-  <div class="plist">${cur.length?cur.map(row).join(''):`<div class="empty" style="margin-top:14px"><p style="margin-top:0"><b>No meals planned for this week yet.</b></p><p class="muted">Pick recipes from the Recipes tab, or let the app suggest dinners that fit your settings.</p></div>`}</div>
-  ${cur.length?'<p class="muted small" style="margin:10px 0 0">Tap a meal for its ingredients and step-by-step guide. Tap ✓ Done once it\'s cooked.</p>':''}
+  <div class="plist">${cur.length&&!allDone?cur.map(row).join(''):allDone?`<div class="empty" style="margin-top:14px"><p style="margin-top:0"><b>🎉 Every meal this week is cooked!</b></p><p class="muted">They've moved to Previous weeks. Add more meals if you're cooking again this week.</p></div>`:`<div class="empty" style="margin-top:14px"><p style="margin-top:0"><b>No meals planned for this week yet.</b></p><p class="muted">Pick recipes from the Recipes tab, or let the app suggest dinners that fit your settings.</p></div>`}</div>
+  ${cur.length&&!allDone?'<p class="muted small" style="margin:10px 0 0">Tap a meal for its ingredients and step-by-step guide. Tap ✓ Done once it\'s cooked.</p>':''}
   ${nxt.length?`<h3 style="margin-top:26px">Next week <small class="muted" style="font-weight:500">${fmtD(addD(ws,7))} – ${fmtD(addD(ws,13))}</small></h3><div class="plist">${nxt.map(row).join('')}</div>`:''}
   ${pw.length?`<details class="past" ${ui.pastOpen?'open':''}><summary>Previous weeks <span class="muted" style="font-weight:500">(${pw.length})</span></summary>
   ${pw.map(w=>{const l=wks[w].slice().sort((a,b)=>a.date.localeCompare(b.date));return `<div class="pw"><h4>${fmtD(w)} – ${fmtD(addD(w,6))} <span class="muted" style="font-weight:500">· ${l.filter(i=>i.done).length} of ${l.length} cooked</span></h4><ul>
@@ -938,7 +939,7 @@ function vGrocery(){
   <form id="xf" autocomplete="off" style="margin-bottom:16px"><div class="row"><div class="acw" style="flex:1 1 220px"><input type="text" id="xn" placeholder="Add an item, like paper towels" aria-label="Item name" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="xn-l" aria-expanded="false"><ul class="acl" id="xn-l" hidden></ul></div><input type="text" id="xq" placeholder="Qty" aria-label="Quantity" style="width:80px">${dsel}<button class="btn pri" type="submit">Add</button></div>
   <p class="muted small" id="xdh" style="margin:6px 0 0">Type anything. Pick a suggestion or just tap Add, and the department is filled in for you.</p></form>
   ${siteState==='loading'&&activeItems().length?'<p class="muted"><span class="spin"></span> Loading recipes…</p>':''}
-  ${buy.length?`<p class="muted small" style="margin:-6px 0 10px">Tap an item to see where it is in the store, swaps if it's sold out, and which recipes use it.</p><div class="cols" id="glist">${groups}</div>`:`<div class="empty">Your list is empty. Add meals to your plan and the ingredients show up here, sorted by department.</div>`}
+  ${buy.length?`<p class="muted small" style="margin:-6px 0 10px">Tap an item to see where it is in the store, swaps if it's sold out, and which recipes use it.</p><div class="cols" id="glist">${groups}</div>`:(S.plan.items.some(it=>it.sh&&!it.done)?`<div class="empty"><b>🎉 You're all shopped.</b><p class="muted" style="margin-bottom:0">Meals you add to your plan from now on show up here.</p></div>`:`<div class="empty">Your list is empty. Add meals to your plan and the ingredients show up here, sorted by department.</div>`)}
   ${pan.length?`<section class="dept" style="margin-top:12px"><h3><i style="background:${DCOL.sp}"></i>Check your pantry<small>usually on hand</small></h3>${pan.map(row).join('')}</section>`:''}`;
 }
 function vPrefs(){
@@ -1198,7 +1199,7 @@ function act(a,el){
    case 'pksv':ui.pick.sv=Math.max(1,Math.min(30,ui.pick.sv+(+v)));drawPick();return;
    case 'pkadd':{const p=ui.pick;keepWeb(p.rid);const u=snapUndo(['plan']);addToPlan(p.rid,p.wk?addD(wkStart(today()),7):today(),p.sv);closeSheet();toast(`Added to ${p.wk?'next':'this'} week`,u);
      if(ui.targetDate){ui.targetDate=null;location.hash='#plan';return}break}
-   case 'done':{const it=S.plan.items.find(i=>i.id===id);if(it){const u=snapUndo(['plan']);it.done=!it.done;save('plan');toast(it.done?'Marked as cooked':'Marked as not cooked',u)}break}
+   case 'done':{const it=S.plan.items.find(i=>i.id===id);if(it){const u=snapUndo(['plan']);it.done=!it.done;save('plan');const ws=wkStart(today()),we=addD(ws,6),cw=S.plan.items.filter(i=>i.date>=ws&&i.date<=we);toast(it.done?(it.date>=ws&&it.date<=we&&cw.every(i=>i.done)?'🎉 Every meal this week is cooked. Moved to Previous weeks.':'Marked as cooked'):'Marked as not cooked',u)}break}
    case 'cookdone':{const t=today();let it=cook.pid&&S.plan.items.find(i=>i.id===cook.pid);
      if(!it)it=activeItems().filter(i=>i.rid===cook.id&&!i.done).sort((a,b)=>Math.abs(pd(a.date)-pd(t))-Math.abs(pd(b.date)-pd(t)))[0];
      stopCook();if(it&&!it.done){const u=snapUndo(['plan']);it.done=true;save('plan');toast('Nice! Marked as cooked',u)}break}
@@ -1240,7 +1241,10 @@ function act(a,el){
      while(k<want&&pool.length){addToPlan(pool.splice(Math.floor(Math.random()*pool.length),1)[0].id,t);k++}
      toast(`Added ${k} dinner${k===1?'':'s'}`,u);break}
 
-   case 'check':{const c=S.grocery.checked;const k=el.dataset.k;const i=c.indexOf(k);el.checked?(i<0&&c.push(k)):(i>=0&&c.splice(i,1));save('grocery');break}
+   case 'check':{const c=S.grocery.checked;const k=el.dataset.k;const i=c.indexOf(k);
+     if(el.checked){const buy=buildList().filter(x=>!x.staple);if(buy.length&&buy.every(x=>x.k===k||c.includes(x.k))){const u=snapUndo(['grocery','plan']);const w0=wkStart(today());
+         S.plan.items.forEach(it=>{if(!it.done&&it.date>=w0)it.sh=1});S.grocery.extras=[];S.grocery.checked=[];save('plan');save('grocery');toast('🎉 Shopping done! Your list is cleared.',u);break}}
+     el.checked?(i<0&&c.push(k)):(i>=0&&c.splice(i,1));save('grocery');break}
    case 'clearchecked':{const u=snapUndo(['grocery']);S.grocery.checked=[];save('grocery');toast('All items unchecked',u);break}
    case 'rmx':{const u=snapUndo(['grocery']);S.grocery.extras=S.grocery.extras.filter(x=>x.id!==id);save('grocery');toast('Item removed',u);break}
    case 'copy':{const items=buildList();const ch=S.grocery.checked;
