@@ -534,7 +534,7 @@ async function importLink(u){const w=ui.web;w.link=null;
   w.busy=true;w.err='';openAdd();
   try{let d={};try{const r=await fetch(READER()+'?url='+encodeURIComponent(u));d=await r.json()}catch(e){throw new Error('Could not reach the recipe reader. Check your internet connection.')}
     if(!d.ok&&d.partial&&d.recipe){const x=d.recipe;w.busy=false;
-      ui.draft={id:'',n:String(x.name||''),meal:'d',min:30,sv:4,cu:guessCu(x.name+' '+(x.ingredients||[]).join(' ')+' '+(d.text||''),''),ing:(x.ingredients||[]).join('\n'),st:(x.steps||[]).length?x.steps.join('\n'):String(d.text||''),src:httpsOnly(x.url)||u};
+      ui.draft={id:'',n:String(x.name||''),meal:'d',min:30,sv:4,cu:guessCu(x.name+' '+(x.ingredients||[]).join(' ')+' '+(d.text||''),''),ing:(x.ingredients||[]).join('\n'),st:(x.steps||[]).length?x.steps.join('\n'):(x.ingredients||[]).length?'':String(d.text||''),src:httpsOnly(x.url)||u};
       ui.addMode='type';openForm();toast("This video doesn't have the recipe written out. Fill in what's missing, then save it.");return}
     if(!d.ok||!d.recipe)throw new Error(d.error||'Could not read a recipe on that page.');
     const x=d.recipe,url=httpsOnly(x.url)||u;const id='ln'+spHash(url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase());
@@ -935,7 +935,7 @@ function openSheet(id,quiet,sv,pid){
   <ul class="ing">${ingRows(r,f)}</ul>
   <h3>Steps</h3><ol class="steps">${(()=>{const tp=stepTips(r);return r.st.map((x,k)=>`<li><div><span>${esc(x)}</span>${tp[k].map(t=>`<p class="tip">💡 ${esc(t)}</p>`).join('')}</div></li>`).join('')})()}</ol>
   <div class="row">${assets?`<button class="btn sm" data-act="photo" data-id="${esc(r.id)}">${S.recipes.photos[r.id]?'Change photo':'Add your own photo'}</button>`:''}
-  ${r.kind==='mine'?`<button class="btn sm" data-act="editrec" data-id="${esc(r.id)}">Edit recipe</button><button class="btn sm" data-act="delrec" data-id="${esc(r.id)}">Delete recipe</button>`:''}</div></div>`;
+  ${r.kind==='mine'?`<button class="btn sm" data-act="editrec" data-id="${esc(r.id)}">Edit recipe</button><button class="btn sm" data-act="delrec" data-id="${esc(r.id)}">Delete recipe</button>`:`<button class="btn sm" data-act="copyrec" data-id="${esc(r.id)}">✏️ Edit my own version</button>`}</div></div>`;
   sheet.hidden=false;if(!quiet)sin.querySelector('.x').focus();else sin.scrollTop=scroll;
 }
 function openPick(rid,sv){const r=byId(rid);if(!r)return;if(sheet.hidden)lastFocus=document.activeElement;
@@ -992,13 +992,13 @@ function openAdd(){
   sin.innerHTML=`<div class="hd"><h2 id="sheetTitle">Add recipes</h2><button class="x" data-act="close" aria-label="Close">×</button></div><div class="bd"><div class="seg">${seg}</div>${body}</div>`;
   sheet.hidden=false;
 }
-function openForm(r){
+function openForm(r,copy){
   ui.openId='__form';if(sheet.hidden)lastFocus=document.activeElement;
-  const d=ui.draft||(ui.draft=r?{id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,ing:r.ing.map(i=>i.raw||((i.q?frac(i.q)+' ':'')+(i.u?i.u+' ':'')+i.n)).join('\n'),st:r.st.join('\n'),src:r.src||''}:{id:'',n:'',meal:'d',min:30,sv:4,cu:'American',ing:'',st:'',src:''});
+  const d=ui.draft||(ui.draft=r?{id:copy?'':r.id,copy:!!copy,img:r.img||'',n:copy?r.n+' (my version)':r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,ing:r.ing.map(i=>i.raw||((i.q?frac(i.q)+' ':'')+(i.u?i.u+' ':'')+i.n)).join('\n'),st:r.st.join('\n'),src:r.src||''}:{id:'',n:'',meal:'d',min:30,sv:4,cu:'American',ing:'',st:'',src:''});
   const seg=r||d.id?'':`<div class="seg">${[['link','Import from a link'],['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>k==='link'?!!READER():window.claude?.use||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${k==='type'}">${l}</button>`).join('')}</div>`;
   const cus=[...new Set(Object.keys(CUIS).concat(d.cu||[]))];
-  sin.innerHTML=`<div class="hd"><h2 id="sheetTitle">${d.id?'Edit recipe':'Add recipes'}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
-  <form class="bd form" id="rf">${seg}<label>Recipe name<input type="text" id="f-n" value="${esc(d.n)}" required></label>
+  sin.innerHTML=`<div class="hd"><h2 id="sheetTitle">${d.id?'Edit recipe':d.copy?'Make it your own':'Add recipes'}</h2><button class="x" data-act="close" aria-label="Close">×</button></div>
+  <form class="bd form" id="rf">${seg}${d.copy?'<p class="muted small" style="margin:0">Change anything you like. Your version is saved to My recipes for your household only. The original stays the same for everyone.</p>':''}<label>Recipe name<input type="text" id="f-n" value="${esc(d.n)}" required></label>
   <div class="f3"><label>Meal<select id="f-meal">${Object.entries(MEALS).map(([k,l])=>`<option value="${k}" ${d.meal===k?'selected':''}>${l}</option>`).join('')}</select></label>
   <label>Minutes<input type="number" id="f-min" min="1" value="${esc(d.min)}"></label><label>Serves<input type="number" id="f-sv" min="1" value="${esc(d.sv)}"></label>
   <label>Cuisine<select id="f-cu">${cus.map(k=>`<option ${d.cu===k?'selected':''}>${esc(k)}</option>`).join('')}</select></label></div>
@@ -1038,7 +1038,7 @@ async function importPaste(t){
   w.busy=false;if(ui.openId==='__add')openAdd();
 }
 function storeRecipe(r){
-  const o={id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,src:r.src||'',img:/^https:\/\//.test(r.img||'')?r.img:'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||'',raw:i.raw||''})),st:r.st};
+  const o={id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,src:r.src||'',img:/^https:\/\//.test(r.img||'')||/^\d{1,4}\.\d$/.test(r.img||'')?r.img:'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||'',raw:i.raw||''})),st:r.st};
   const L=S.recipes.list;const i=L.findIndex(x=>x.id===o.id);i<0?L.push(o):(L[i]=o);save('recipes');syncMine();
 }
 
@@ -1166,6 +1166,7 @@ function act(a,el){
    case 'saveweb':{const x=ui.web.res[+el.dataset.i];if(!x)return;storeRecipe({...x.raw,ing:x.raw.ing});x.saved=true;openAdd();toast('Saved to My recipes');render();return}
    case 'photo':photoFor=id;photoIn.click();return;
    case 'editrec':ui.draft=null;openForm(byId(id));return;
+   case 'copyrec':{const r=byId(id);if(!r)return;ui.draft=null;openForm(r,true);return}
    case 'delrec':{const u=snapUndo(['recipes','plan']);S.recipes.list=S.recipes.list.filter(r=>r.id!==id);S.plan.items=S.plan.items.filter(i=>i.rid!==id);save('recipes');save('plan');closeSheet();toast('Recipe deleted',u);break}
    case 'rm':{const u=snapUndo(['plan']);S.plan.items=S.plan.items.filter(i=>i.id!==id);save('plan');toast('Meal removed',u);break}
    case 'suggest':{const t=today(),ws=wkStart(t);
@@ -1233,7 +1234,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const
   if(f.id==='lf'){const u=document.getElementById('lu').value.trim();ui.web.url=u;if(!ui.web.busy)importLink(u)}
   if(f.id==='pf'){const t=document.getElementById('pt').value.trim();if(t&&sample&&!ui.web.busy)importPaste(t)}
   if(f.id==='rf'){const d=ui.draft;const g=x=>document.getElementById('f-'+x).value;
-    const r={id:d.id||'c'+uidgen(),n:g('n').trim()||'My recipe',meal:g('meal'),min:Math.max(1,+g('min')||30),sv:Math.max(1,+g('sv')||4),cu:g('cu'),src:d.src||'',ing:g('ing').split('\n').map(parseLine).filter(Boolean),st:g('st').split('\n').map(s=>s.trim()).filter(Boolean)};
+    const r={id:d.id||'c'+uidgen(),n:g('n').trim()||'My recipe',meal:g('meal'),min:Math.max(1,+g('min')||30),sv:Math.max(1,+g('sv')||4),cu:g('cu'),src:d.src||'',img:d.img||'',ing:g('ing').split('\n').map(parseLine).filter(Boolean),st:g('st').split('\n').map(s=>s.trim()).filter(Boolean)};
     storeRecipe(r);ui.draft=null;closeSheet();ui.meal='all';ui.q='';render();openSheet(r.id);toast('Recipe saved')}
 });
 
