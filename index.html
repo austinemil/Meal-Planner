@@ -114,6 +114,8 @@ details.past summary{cursor:pointer;padding:10px 0;font-weight:700;font-size:17p
 .dayb i{position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:var(--red)}
 .sheet h4{margin:18px 0 8px;font-size:15px}
 .hhcode{font-size:30px;font-weight:800;letter-spacing:.08em;margin:0 0 12px;font-variant-numeric:tabular-nums}
+.online{background:var(--card);border-radius:18px;padding:14px 16px;margin:14px 0}.online .grid{margin-bottom:8px}.online .card{background:var(--bg)}
+.webt{color:var(--green);font-weight:600}
 .tip{margin:6px 0 0;font-size:14px;color:var(--sub);background:var(--card);border-radius:10px;padding:6px 10px}
 .tip.big{font-size:16px;margin-top:14px;padding:10px 14px;color:var(--ink)}
 .sheet ol.steps li>div{flex:1}
@@ -633,7 +635,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const httpsOnly=u=>/^https:\/\//i.test(u||'')?u:'';
 let MINE=[];function syncMine(){MINE=S.recipes.list.map(r=>norm(r,'mine'))}
 const allRecipes=()=>BASE.concat(SITE,MINE);
-const byId=id=>allRecipes().find(r=>r.id===id);
+const byId=id=>allRecipes().find(r=>r.id===id)||ONL.res.find(r=>r.id===id);
 const uidgen=()=>Math.random().toString(36).slice(2,10);
 function frac(x){
   const w=Math.floor(x+1e-9);let r=x-w;const F=[[0,''],[.25,'¼'],[1/3,'⅓'],[.5,'½'],[2/3,'⅔'],[.75,'¾'],[1,'']];
@@ -645,7 +647,7 @@ const PL={bunch:'bunches',box:'boxes',pinch:'pinches',inch:'inches',leaf:'leaves
 const unitTxt=(u,q)=>!u?'':(q>1.01&&!['lb','oz','tbsp','tsp','qt','g','kg','ml','l'].includes(u)?(PL[u]||u+'s'):u);
 function amt(q,u){if(u==='g'&&q>=1)return Math.round(q)+' g';if(u==='ml'&&q>=1)return Math.round(q)+' ml';return (frac(q)+' '+unitTxt(u,q)).trim()}
 const imgSrc=r=>S.recipes.photos[r.id]?'/_blob/'+S.recipes.photos[r.id]:r.img;
-const sprite=(r,cls)=>{if(S.recipes.photos[r.id])return `<img src="${esc('/_blob/'+S.recipes.photos[r.id])}" alt="${esc(r.n)}" loading="lazy" class="${cls}">`;const[f,j]=String(r.img).split('.');return `<div class="ph ${cls}" role="img" aria-label="${esc(r.n)}" style="background-image:url(img/p${+f}.webp);background-position:${+j?'100%':'0%'} 50%"></div>`};
+const sprite=(r,cls)=>{if(/^https:\/\//.test(r.img||''))return `<img src="${esc(r.img)}" alt="${esc(r.n)}" loading="lazy" class="${cls}" referrerpolicy="no-referrer">`;if(S.recipes.photos[r.id])return `<img src="${esc('/_blob/'+S.recipes.photos[r.id])}" alt="${esc(r.n)}" loading="lazy" class="${cls}">`;const[f,j]=String(r.img).split('.');return `<div class="ph ${cls}" role="img" aria-label="${esc(r.n)}" style="background-image:url(img/p${+f}.webp);background-position:${+j?'100%':'0%'} 50%"></div>`};
 const pantryRe=()=>S.settings.staples.map(t=>new RegExp('(^|\\b)'+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'s?(\\b|$)','i'));
 let PR=null;
 const inPantry=n=>(PR||(PR=pantryRe())).some(re=>re.test(n));
@@ -692,6 +694,53 @@ function buildList(){
   for(const x of S.grocery.extras)items.push({k:'x:'+x.id,n:x.n,d:DEPTS[x.d]?x.d:'ot',q:x.q||'',from:['Added by you'],extra:x.id,alt:subFor(al(x.n.toLowerCase())),uses:[]});
   return items;
 }
+
+/* ---------- Online recipes (Spoonacular, standalone site only) ---------- */
+const STANDALONE=!window.claude?.use;
+const ONL={res:[],busy:false,err:'',key:'',off:0,more:false};
+const SPC=['African','American','British','Cajun','Caribbean','Chinese','Eastern European','European','French','German','Greek','Indian','Irish','Italian','Japanese','Jewish','Korean','Latin American','Mediterranean','Mexican','Middle Eastern','Nordic','Southern','Spanish','Thai','Vietnamese'];
+const SPU={tbsps:'tbsp',tbsp:'tbsp',tablespoon:'tbsp',tablespoons:'tbsp',tsps:'tsp',tsp:'tsp',teaspoon:'tsp',teaspoons:'tsp',cup:'cup',cups:'cup',c:'cup',lb:'lb',lbs:'lb',pound:'lb',pounds:'lb',oz:'oz',ounce:'oz',ounces:'oz',g:'g',grams:'g',kg:'kg',ml:'ml',l:'l',pinch:'pinch',pinches:'pinch',dash:'dash',clove:'clove',cloves:'clove',can:'can',cans:'can',slice:'slice',slices:'slice',large:'',medium:'',small:'',serving:'',servings:''};
+function fromSp(x){
+  const dt=(x.dishTypes||[]).join(' ');
+  const meal=/breakfast|brunch|morning/.test(dt)?'b':/dessert/.test(dt)?'x':/main course|dinner|main dish/.test(dt)?'d':/side dish|appetizer|antipasti|starter|snack|fingerfood/.test(dt)?'s':/lunch|salad|soup/.test(dt)?'l':'d';
+  const src=x.extendedIngredients||[].concat(x.missedIngredients||[],x.usedIngredients||[]);
+  const ing=src.map(i=>{const m=i.measures?.us||{};const q=+(m.amount??i.amount)||0;const u0=String(m.unitShort||i.unit||'').toLowerCase().replace(/\.$/,'');return {q:Math.round(q*100)/100,u:SPU[u0]??u0,n:String(i.nameClean||i.name||'').toLowerCase(),note:''}}).filter(i=>i.n);
+  let st=(x.analyzedInstructions||[]).flatMap(a=>(a.steps||[]).map(t=>t.step)).filter(Boolean);
+  if(!st.length&&x.instructions){const t=String(x.instructions).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();st=t?splitStep(t.length>280?t:t):[]}
+  const cu=(x.cuisines||[])[0]||'Other';
+  return {id:'sp'+x.id,spid:x.id,n:String(x.title||'Recipe'),meal,min:+x.readyInMinutes||30,sv:+x.servings||4,cu,img:/^https:\/\//.test(x.image||'')?x.image:'',src:x.sourceUrl||x.spoonacularSourceUrl||'',ing,st}}
+function onlParams(){const st=S.settings,f=ui.f,p=new URLSearchParams();
+  if(ui.q.trim())p.set('query',ui.q.trim());
+  if(f.cu&&SPC.includes(f.cu))p.set('cuisine',f.cu);else if(f.cu&&!ui.q.trim())p.set('query',f.cu);
+  const T={b:'breakfast',d:'main course',l:'salad,soup,sandwich',s:'side dish,appetizer',x:'dessert'};if(ui.meal!=='all')p.set('type',T[ui.meal]);
+  const D={veg:'vegetarian',vegan:'vegan',pesc:'pescetarian',low:'ketogenic'}[st.diet];if(D)p.set('diet',D);
+  const I={g:'gluten',d:'dairy',e:'egg',n:'tree nut,peanut',y:'soy',s:'shellfish',f:'seafood'};const it=st.avoid.map(a=>I[a]).filter(Boolean);if(it.length)p.set('intolerances',it.join(','));
+  const ex=st.dislike.slice();if(st.avoid.includes('k'))ex.push('pork','bacon','ham');if(st.avoid.includes('m'))ex.push('beef','lamb');if(ex.length)p.set('excludeIngredients',ex.join(','));
+  if(st.maxMin)p.set('maxReadyTime',st.maxMin);
+  if(f.prot.length===1&&f.prot[0]!=='veg')p.set('includeIngredients',f.prot[0]);
+  return p}
+function onlLabel(){const f=ui.f;return [ui.q.trim()&&`"${ui.q.trim()}"`,f.cu,ui.meal!=='all'&&MEALS[ui.meal].toLowerCase()].filter(Boolean).join(' ')||'popular recipes'}
+async function onlSearch(more){const key=S.settings.spk;if(!key||ONL.busy)return;ONL.busy=true;ONL.err='';if(!more){ONL.off=0;ONL.res=[]}render();
+  const p=onlParams();p.set('number','12');p.set('offset',String(ONL.off));p.set('sort',ui.q.trim()?'meta-score':'popularity');p.set('instructionsRequired','true');p.set('addRecipeInformation','true');p.set('addRecipeInstructions','true');p.set('fillIngredients','true');p.set('apiKey',key);
+  try{const r=await fetch('https://api.spoonacular.com/recipes/complexSearch?'+p);
+    if(r.status===401)throw new Error('That Spoonacular key was not accepted. Check it in Settings.');
+    if(r.status===402)throw new Error('You have used today\'s free Spoonacular searches. They reset tomorrow.');
+    if(!r.ok)throw new Error('Online search failed ('+r.status+'). Try again in a minute.');
+    const d=await r.json();const got=(d.results||[]).map(fromSp).map(x=>norm(x,'web'));
+    ONL.res=ONL.res.concat(got.filter(g=>!ONL.res.some(o=>o.id===g.id)));ONL.off+=12;ONL.more=(d.totalResults||0)>ONL.off;ONL.key=onlLabel();ONL.total=d.totalResults||0;
+    if(!got.length)ONL.err='No online recipes matched. Try a different search or fewer filters.';
+  }catch(e){ONL.err=e&&e.message&&!/fetch/i.test(e.message)?e.message:'Could not reach the recipe service. Check your internet connection.'}
+  ONL.busy=false;render()}
+async function onlFull(r){if(!r||r.kind!=='web'||(r.ing.length&&r.st.length)||!S.settings.spk)return r;
+  try{const x=await (await fetch(`https://api.spoonacular.com/recipes/${r.id.slice(2)}/information?apiKey=${encodeURIComponent(S.settings.spk)}`)).json();const n=norm(fromSp(x),'web');const i=ONL.res.findIndex(o=>o.id===r.id);if(i>=0)ONL.res[i]=n;return n}catch(e){return r}}
+function keepWeb(id){const r=ONL.res.find(o=>o.id===id);if(r&&!S.recipes.list.some(x=>x.id===id)){storeRecipe({...r,ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||''}))})}}
+function onlSection(){if(!STANDALONE)return '';const st=S.settings;
+  if(!st.spk)return `<div class="online"><h3>Want more recipes?</h3><p class="muted" style="margin:0 0 8px">Add your free Spoonacular key in <a href="#prefs">Settings</a> to search thousands more recipes with photos.</p></div>`;
+  const lbl=onlLabel();
+  return `<div class="online"><div class="row"><h3 class="sp" style="margin:0">More recipes online</h3><button class="btn pri sm" data-act="onl" ${ONL.busy?'disabled':''}>🔎 Search online for ${esc(lbl)}</button></div>
+  ${ONL.busy&&!ONL.res.length?'<p><span class="spin"></span> Searching thousands of recipes…</p>':''}${ONL.err?`<p class="warn" style="display:inline-block">${esc(ONL.err)}</p>`:''}
+  ${ONL.res.length?`<p class="muted small" style="margin:8px 0 0">${ONL.total} online results for ${esc(ONL.key)}. Recipes you add or ♥ are saved to your household.</p><div class="grid">${ONL.res.map(r=>card({r,c:conflicts(r),m:0})).join('')}</div>
+  ${ONL.more?`<div class="row" style="justify-content:center;margin-bottom:16px"><button class="btn" data-act="onlmore" ${ONL.busy?'disabled':''}>${ONL.busy?'<span class="spin"></span> Loading…':'Show more online recipes'}</button></div>`:''}`:''}</div>`}
 
 /* ---------- Rendering ---------- */
 const TABS=[['recipes','Recipes','M4 6h16M4 12h16M4 18h10'],['plan','Plan','M5 4h14v16H5zM5 9h14M9 4v5'],['grocery','Groceries','M3 5h3l2 11h11l2-8H7M10 20a1 1 0 100-.1M17 20a1 1 0 100-.1'],['prefs','Settings','M12 8a4 4 0 100 8 4 4 0 000-8zM4 12h2M18 12h2M12 4v2M12 18v2']];
@@ -746,14 +795,16 @@ function vRecipes(){
   <h4>Where recipes come from</h4><div class="chips">${ch('src','all','All',f.src==='all')}${ch('src','base','Quick classics',f.src==='base')}${ch('src','site','From recipe sites',f.src==='site')}${ch('src','mine','My recipes',f.src==='mine')}</div>
   <div class="row" style="margin-top:12px"><button class="btn sm" data-act="clearf">Clear filters</button><span class="muted small">"Mostly pantry staples" means 3 or fewer things you'd need to buy, based on the pantry list in Settings.</span></div></div>`:''}
   <p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${rows.length} recipe${rows.length===1?'':'s'}${hidden?` · ${hidden} hidden by your settings (<a href="#prefs">change</a>)`:''}</p>
+  ${(ui.q.trim()||f.cu)?onlSection():''}
   <div class="grid" id="list">${shown.length?shown.map(x=>card(x)).join(''):'<div class="empty">No recipes match. Try another search or clear some filters.</div>'}</div>
-  ${rows.length>shown.length?`<div class="row" style="justify-content:center;margin-bottom:24px"><button class="btn" data-act="more">Show more (${rows.length-shown.length} left)</button></div>`:''}`;
+  ${rows.length>shown.length?`<div class="row" style="justify-content:center;margin-bottom:24px"><button class="btn" data-act="more">Show more (${rows.length-shown.length} left)</button></div>`:''}
+  ${(ui.q.trim()||f.cu)?'':onlSection()}`;
 }
 function card({r,c,m}){
-  const n=countIn(r.id),fav=S.recipes.favs.includes(r.id);
+  const n=countIn(r.id),fav=S.recipes.favs.includes(r.id);const web=r.kind==='web';
   return `<article class="card"><button class="art" data-act="open" data-id="${esc(r.id)}" aria-label="Open ${esc(r.n)}" tabindex="-1">${pic(r)}</button><div class="body">
   <h3><button data-act="open" data-id="${esc(r.id)}">${esc(r.n)}</button></h3>
-  <div class="meta">${esc(r.cu)} · ${MEALS[r.meal]||''} · ${minTxt(r)}</div>
+  <div class="meta">${esc(r.cu)} · ${MEALS[r.meal]||''} · ${minTxt(r)}${web?' · <span class="webt">online</span>':''}</div>
   ${(ui.f.pantry||ui.f.sort==='need')?`<span class="need">${m?'Need '+m+' item'+(m>1?'s':''):'All in your pantry'}</span>`:''}
   ${c.map(x=>`<span class="warn">${esc(x)}</span>`).join('')}
   <div class="acts"><button class="btn ${n?'ok':'pri'} sm" data-act="add" data-id="${esc(r.id)}">${n?'✓ Planned'+(n>1?' ×'+n:'')+' · add again':'+ Add to plan'}</button><span class="sp"></span>
@@ -805,6 +856,8 @@ function vPrefs(){
   <div class="sec"><h3>Ingredients you don't want</h3><p class="muted small">Any recipe with these is hidden or flagged. Try mushrooms, cilantro or olives.</p>
    <form class="row" id="disf" autocomplete="off"><div class="acw" style="flex:1 1 200px"><input type="text" id="dis" placeholder="Start typing, like mushrooms" aria-label="Ingredient to avoid" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="dis-l" aria-expanded="false"><ul class="acl" id="dis-l" hidden></ul></div><button class="btn" type="submit">Add</button></form>${ui.disErr?`<p class="err" role="alert">${esc(ui.disErr)}</p>`:''}
    <div class="chips" style="margin-top:10px">${tags(st.dislike,'rmdis')}</div></div>
+  ${STANDALONE?`<div class="sec"><h3>Online recipes</h3><p class="muted small">Paste your free key from <a href="https://spoonacular.com/food-api/console#Profile" target="_blank" rel="noopener">Spoonacular</a> (Profile &amp; API Key) to search thousands more recipes. ${HH.code?'It is shared with your household.':'It is saved on this phone.'}</p>
+   <form class="row" id="spkf" autocomplete="off"><input type="password" id="spk" placeholder="${st.spk?'Key saved ✓ (paste a new one to replace)':'Paste your API key'}" aria-label="Spoonacular API key" style="flex:1 1 220px" autocomplete="off"><button class="btn" type="submit">Save</button>${st.spk?'<button class="btn" type="button" data-act="spkrm">Remove</button>':''}</form></div>`:''}
   <div class="sec"><h3>Cook time</h3><select id="maxmin" data-act="maxmin" aria-label="Maximum cook time">${[[0,'Any length'],[20,'20 minutes or less'],[30,'30 minutes or less'],[45,'45 minutes or less'],[60,'1 hour or less']].map(([v,l])=>`<option value="${v}" ${st.maxMin==v?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="sec"><h3>Meals to show</h3>${Object.entries(MEALS).map(([k,l])=>`<label class="ck"><input type="checkbox" id="ml-${k}" data-act="meals" data-v="${k}" ${st.meals.includes(k)?'checked':''}>${l}</label>`).join('')}</div>
   <div class="sec"><h3>Recipes that don't fit</h3><div class="chips"><button class="chip" data-act="mode" data-v="hide" aria-pressed="${st.mode==='hide'}">Hide them</button><button class="chip" data-act="mode" data-v="warn" aria-pressed="${st.mode==='warn'}">Show with a warning</button></div></div>
@@ -933,7 +986,7 @@ async function importPaste(t){
   w.busy=false;if(ui.openId==='__add')openAdd();
 }
 function storeRecipe(r){
-  const o={id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,src:r.src||'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||'',raw:i.raw||''})),st:r.st};
+  const o={id:r.id,n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,src:r.src||'',img:/^https:\/\//.test(r.img||'')?r.img:'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||'',raw:i.raw||''})),st:r.st};
   const L=S.recipes.list;const i=L.findIndex(x=>x.id===o.id);i<0?L.push(o):(L[i]=o);save('recipes');syncMine();
 }
 
@@ -1029,7 +1082,7 @@ function act(a,el){
    case 'item':openItem(el.dataset.k);return;
    case 'itemchk':{const c=S.grocery.checked,i=c.indexOf(ui.itemK);i<0?c.push(ui.itemK):c.splice(i,1);save('grocery');closeSheet();break}
    case 'pksv':ui.pick.sv=Math.max(1,Math.min(30,ui.pick.sv+(+v)));drawPick();return;
-   case 'pkadd':{const p=ui.pick;const u=snapUndo(['plan']);addToPlan(p.rid,p.wk?addD(wkStart(today()),7):today(),p.sv);closeSheet();toast(`Added to ${p.wk?'next':'this'} week`,u);
+   case 'pkadd':{const p=ui.pick;keepWeb(p.rid);const u=snapUndo(['plan']);addToPlan(p.rid,p.wk?addD(wkStart(today()),7):today(),p.sv);closeSheet();toast(`Added to ${p.wk?'next':'this'} week`,u);
      if(ui.targetDate){ui.targetDate=null;location.hash='#plan';return}break}
    case 'done':{const it=S.plan.items.find(i=>i.id===id);if(it){const u=snapUndo(['plan']);it.done=!it.done;save('plan');toast(it.done?'Marked as cooked':'Marked as not cooked',u)}break}
    case 'cookdone':{const t=today();let it=cook.pid&&S.plan.items.find(i=>i.id===cook.pid);
@@ -1040,9 +1093,12 @@ function act(a,el){
    case 'pantry':ui.f.pantry=!ui.f.pantry;ui.page=1;break;
    case 'clearf':ui.f={style:[],prot:[],cu:'',src:'all',pantry:false,sort:ui.f.sort};ui.page=1;break;
    case 'more':ui.page++;break;
-   case 'fav':{tog(S.recipes.favs,id);save('recipes');break}
+   case 'fav':{keepWeb(id);tog(S.recipes.favs,id);save('recipes');break}
+   case 'onl':onlSearch(false);return;
+   case 'onlmore':onlSearch(true);return;
+   case 'spkrm':{st.spk='';save('settings');ONL.res=[];break}
    case 'add':openPick(id);return;
-   case 'open':openSheet(id,false,+el.dataset.sv||0,el.dataset.pid);return;
+   case 'open':{const r=byId(id);if(r&&r.kind==='web'&&!(r.ing.length&&r.st.length)){onlFull(r).then(()=>openSheet(id,false,+el.dataset.sv||0,el.dataset.pid));return}openSheet(id,false,+el.dataset.sv||0,el.dataset.pid);return}
    case 'close':closeSheet();return;
    case 'ssv':ui.sheetSv=Math.max(1,Math.min(30,ui.sheetSv+(+v)));openSheet(ui.openId,true);return;
    case 'cook':startCook(id,el.dataset.sv,el.dataset.pid);return;
@@ -1116,6 +1172,7 @@ document.addEventListener('input',e=>{const t=e.target;
 });
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const st=S.settings;
   if(f.id==='hhf'){hhJoin(document.getElementById('hhc').value);return}
+  if(f.id==='spkf'){const v=document.getElementById('spk').value.trim();if(!/^[A-Za-z0-9]{20,64}$/.test(v)){toast('That doesn\'t look like a Spoonacular key. Copy it again from your Spoonacular profile.');return}st.spk=v;save('settings');render();toast('Key saved. Search online from the Recipes tab.');return}
   if(f.id==='xf'){let n=document.getElementById('xn').value.trim();if(!n)return;if(!ui.xdMan&&deptOf(n)==='ot'){const m=acMatch('xn',n.toLowerCase())[0];if(m&&m[0].startsWith(n.toLowerCase()))n=m[0]}const d=ui.xdMan?document.getElementById('xd').value:deptOf(n);ui.xdMan=false;S.grocery.extras.push({id:uidgen(),n:cap(n),q:document.getElementById('xq').value.trim(),d});save('grocery');render();toast(`Added to ${DEPTS[d]}`);document.getElementById('xn').focus()}
   if(f.id==='disf')addTerm('dis',document.getElementById('dis').value);
   if(f.id==='stf')addTerm('sti',document.getElementById('sti').value);
