@@ -75,7 +75,7 @@ textarea{width:100%;min-height:120px;resize:vertical}
 .card h3 button{all:unset;cursor:pointer}
 .card h3 button:focus-visible{outline:3px solid var(--gold)}
 .meta{font-size:14px;color:var(--sub)}
-.rt{color:#b7791f;font-weight:600;white-space:nowrap}.rt .muted{font-weight:400}.rtl{margin:-4px 0 10px}.ap{color:#2f6f99;font-weight:600;white-space:nowrap}.ap .muted{font-weight:400}.rtrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0 0 10px}.rtrow .stars{display:inline-flex}.rtrow .stars button{background:none;border:0;padding:2px 3px;font-size:26px;line-height:1;color:#d6cfc7;cursor:pointer;min-width:36px;min-height:40px}.rtrow .stars button.on{color:#e0a526}.rtl .stars{color:#e0a526;font-size:18px;letter-spacing:1px}.rtl .off{color:#d6cfc7}
+.rt{color:#b7791f;font-weight:600;white-space:nowrap}.rt .muted{font-weight:400}.linkish{background:none;border:0;padding:0;font:inherit;color:var(--acc,#c2412d);text-decoration:underline;cursor:pointer}.rtl{margin:-4px 0 10px}.ap{color:#2f6f99;font-weight:600;white-space:nowrap}.ap .muted{font-weight:400}.rtrow{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0 0 10px}.rtrow .stars{display:inline-flex}.rtrow .stars button{background:none;border:0;padding:2px 3px;font-size:26px;line-height:1;color:#d6cfc7;cursor:pointer;min-width:36px;min-height:40px}.rtrow .stars button.on{color:#e0a526}.rtl .stars{color:#e0a526;font-size:18px;letter-spacing:1px}.rtl .off{color:#d6cfc7}
 .warn{font-size:13px;color:var(--warn);background:var(--warnbg);border-radius:8px;padding:3px 8px;align-self:flex-start}
 .need{font-size:13px;color:var(--green);font-weight:600}
 .card .acts{display:flex;gap:8px;align-items:center;margin-top:auto;padding-top:6px}
@@ -533,23 +533,31 @@ async function libShare(list){if(!window.MP_FB||!list.length)return;idbPut(list)
 const READER=()=>STANDALONE&&typeof window.MP_READER==='string'&&/^https:\/\//.test(window.MP_READER)?window.MP_READER:'';
 function guessCu(t,dflt){t=String(t||'').toLowerCase();const G=[['Mexican',/taco|tortilla|enchilad|birria|quesadill|salsa|burrito|tamale|pozole|carnitas|al pastor|chipotle|elote|fajita|jalape/],['Italian',/pasta|spaghetti|lasagn|risotto|parmesan|marinara|gnocchi|pesto|carbonara/],['Chinese',/stir[ -]?fr|soy sauce|wok|lo mein|chow mein|dumpling|bok choy|hoisin|szechuan|sichuan|fried rice/],['Japanese',/miso|teriyaki|ramen|sushi|katsu|udon|mirin/],['Thai',/thai|pad |fish sauce|lemongrass|green curry|red curry/],['Indian',/curry|masala|garam|tandoori|naan|paneer|dal\b|biryani/],['Greek',/feta|tzatziki|gyro|souvlaki/],['Korean',/gochujang|kimchi|bulgogi|korean/]];for(const[c,re]of G)if(re.test(t))return c;return dflt}
 function linkMeal(c){c=String(c||'').toLowerCase();return /breakfast|brunch/.test(c)?'b':/dessert|baking|cookie|cake|pie|sweet/.test(c)?'x':/side|appetizer|snack|starter/.test(c)?'s':/salad|soup|sandwich|lunch/.test(c)?'l':'d'}
-async function importLink(u){const w=ui.web;w.link=null;
-  if(!/^https:\/\/\S+\.\S+/i.test(u)){w.err='Paste the full link, starting with https://';openAdd();return}
-  w.busy=true;w.err='';openAdd();
-  try{let d={};try{const r=await fetch(READER()+'?url='+encodeURIComponent(u));d=await r.json()}catch(e){throw new Error('Could not reach the recipe reader. Check your internet connection.')}
-    if(!d.ok&&d.partial&&d.recipe){const x=d.recipe;w.busy=false;
-      ui.draft={id:'',n:String(x.name||''),meal:'d',min:30,sv:4,cu:guessCu(x.name+' '+(x.ingredients||[]).join(' ')+' '+(d.text||''),''),ing:(x.ingredients||[]).join('\n'),st:(x.steps||[]).length?x.steps.join('\n'):(x.ingredients||[]).length?'':String(d.text||''),src:httpsOnly(x.url)||u};
-      ui.addMode='type';openForm();toast("This video doesn't have the recipe written out. Fill in what's missing, then save it.");return}
-    if(!d.ok||!d.recipe)throw new Error(d.error||'Could not read a recipe on that page.');
-    const x=d.recipe,url=httpsOnly(x.url)||u;const id='ln'+spHash(url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase());
-    const known=[...new Set(allRecipes().map(r=>r.cu).concat(SPC))];const cu=known.find(k=>k.toLowerCase()===String(x.cuisine||'').toLowerCase())||guessCu(x.name+' '+(x.ingredients||[]).join(' '),'Other');
-    const raw={id,n:String(x.name||'Recipe'),meal:linkMeal(x.category+' '+x.name),min:+x.minutes||30,sv:+x.servings||4,cu,img:x.image||'',src:url,
-      ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[],rt:x.rating?{v:x.rating.value,n:x.rating.count,k:'ratings',by:siteName(url)}:null};
-    if(!raw.ing.length||!raw.st.length)throw new Error("That page doesn't list ingredients and steps the app can read. You can add it with \"Type it in\" instead.");
-    const had=LIBIDS.has(id);const safe=libPut(raw);if(safe)libShare([safe]);
-    w.link={id,n:raw.n,dup:had&&!safe};w.url='';
-  }catch(e){w.err=e.message||'Could not import that recipe.'}
-  w.busy=false;if(ui.openId==='__add')openAdd();render()}
+async function fetchLink(u){let d={};
+  try{const r=await fetch(READER()+'?url='+encodeURIComponent(u));d=await r.json()}catch(e){return {st:'err',u,err:'Could not reach the recipe reader. Check your internet connection.'}}
+  if(!d.ok&&d.partial&&d.recipe)return {st:'partial',u,d};
+  if(!d.ok||!d.recipe)return {st:'err',u,err:d.error||'Could not read a recipe on that page.'};
+  const x=d.recipe,url=httpsOnly(x.url)||u;const id='ln'+spHash(url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase());
+  const known=[...new Set(allRecipes().map(r=>r.cu).concat(SPC))];const cu=known.find(k=>k.toLowerCase()===String(x.cuisine||'').toLowerCase())||guessCu(x.name+' '+(x.ingredients||[]).join(' '),'Other');
+  const raw={id,n:String(x.name||'Recipe'),meal:linkMeal(x.category+' '+x.name),min:+x.minutes||30,sv:+x.servings||4,cu,img:x.image||'',src:url,
+    ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[],rt:x.rating?{v:x.rating.value,n:x.rating.count,k:'ratings',by:siteName(url)}:null};
+  if(!raw.ing.length||!raw.st.length)return {st:'err',u,n:raw.n,err:"That page doesn't list ingredients and steps the app can read."};
+  const had=LIBIDS.has(id);const safe=libPut(raw);if(safe)libShare([safe]);
+  return {st:safe?'added':'dup',u,id,n:raw.n}}
+function partialForm(res){const x=res.d.recipe,d=res.d;
+  ui.draft={id:'',n:String(x.name||''),meal:'d',min:30,sv:4,cu:guessCu(x.name+' '+(x.ingredients||[]).join(' ')+' '+(d.text||''),''),ing:(x.ingredients||[]).join('\n'),st:(x.steps||[]).length?x.steps.join('\n'):(x.ingredients||[]).length?'':String(d.text||''),src:httpsOnly(x.url)||res.u};
+  ui.addMode='type';openForm();toast("This video doesn't have the recipe written out. Fill in what's missing, then save it.")}
+const linksIn=t=>[...new Set((String(t||'').match(/https:\/\/[^\s<>"']+/gi)||[]).map(u=>u.replace(/[),.;]+$/,'')))].slice(0,200);
+async function importLink(text){const w=ui.web;w.link=null;w.bulk=null;const urls=linksIn(text);
+  if(!urls.length){w.err='Paste the full link, starting with https://';openAdd();return}
+  w.busy=true;w.err='';
+  if(urls.length===1){openAdd();const res=await fetchLink(urls[0]);w.busy=false;
+    if(res.st==='partial'){partialForm(res);return}
+    if(res.st==='err')w.err=res.err+(res.st==='err'?' You can add it with "Type it in" instead.':'');else{w.link={id:res.id,n:res.n,dup:res.st==='dup'};w.url=''}
+    if(ui.openId==='__add')openAdd();render();return}
+  w.bulk={total:urls.length,items:[]};openAdd();
+  for(const u of urls){const res=await fetchLink(u);w.bulk.items.push(res);if(ui.openId==='__add')openAdd()}
+  w.busy=false;w.url='';if(ui.openId==='__add')openAdd();render()}
 /* App ratings from people using the app: Firestore ratings/{rid} {v:{uid:1-5},at} */
 const RT={};let RTuid='';
 const canRate=r=>STANDALONE&&!!window.MP_FB&&r&&r.kind!=='mine';
@@ -699,8 +707,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const httpsOnly=u=>/^https:\/\//i.test(u||'')?u:'';
 let MINE=[],ALL=null;function syncMine(){MINE=S.recipes.list.map(r=>norm(r,'mine'));ALL=null}
-const allRecipes=()=>ALL||(ALL=(()=>{const m=new Set(MINE.map(r=>r.id));const best=new Map();
-  for(const r of LIB){if(m.has(r.id))continue;const o=best.get(r.tk);if(!o||((r.rt&&r.rt.n)||0)>((o.rt&&o.rt.n)||0))best.set(r.tk,r)}
+const allRecipes=()=>ALL||(ALL=(()=>{const m=new Set(MINE.map(r=>r.id)),mk=new Set(MINE.map(r=>r.tk));const best=new Map();
+  for(const r of LIB){if(m.has(r.id)||mk.has(r.tk))continue;const o=best.get(r.tk);if(!o||((r.rt&&r.rt.n)||0)>((o.rt&&o.rt.n)||0))best.set(r.tk,r)}
   const keep=r=>!best.has(r.tk)||S.recipes.favs.includes(r.id);
   return BASE.filter(keep).concat(SITE.filter(keep),[...best.values()],MINE)})());
 const fullFind=id=>BASE.find(r=>r.id===id)||SITE.find(r=>r.id===id)||LIB.find(r=>r.id===id)||MINE.find(r=>r.id===id);
@@ -980,7 +988,7 @@ function openSheet(id,quiet,sv,pid){
   <ul class="ing">${ingRows(r,f)}</ul>
   <h3>Steps</h3><ol class="steps">${(()=>{const tp=stepTips(r);return r.st.map((x,k)=>`<li><div><span>${esc(x)}</span>${tp[k].map(t=>`<p class="tip">💡 ${esc(t)}</p>`).join('')}</div></li>`).join('')})()}</ol>
   <div class="row">${assets?`<button class="btn sm" data-act="photo" data-id="${esc(r.id)}">${S.recipes.photos[r.id]?'Change photo':'Add your own photo'}</button>`:''}
-  ${r.kind==='mine'?`<button class="btn sm" data-act="editrec" data-id="${esc(r.id)}">Edit recipe</button><button class="btn sm" data-act="delrec" data-id="${esc(r.id)}">Delete recipe</button>`:`<button class="btn sm" data-act="copyrec" data-id="${esc(r.id)}">✏️ Edit my own version</button>`}</div></div>`;
+  ${r.kind==='mine'&&STANDALONE&&window.MP_FB?((S.recipes.pub||[]).includes(r.id)?'<span class="need">🌍 Shared with everyone</span>':`<button class="btn sm" data-act="pubrec" data-id="${esc(r.id)}">${ui.pubArm===r.id?'Tap again to share. This can\'t be undone.':'🌍 Share with everyone'}</button>`):''}${r.kind==='mine'?`<button class="btn sm" data-act="editrec" data-id="${esc(r.id)}">Edit recipe</button><button class="btn sm" data-act="delrec" data-id="${esc(r.id)}">Delete recipe</button>`:`<button class="btn sm" data-act="copyrec" data-id="${esc(r.id)}">✏️ Edit my own version</button>`}</div></div>`;
   sheet.hidden=false;if(!quiet)sin.querySelector('.x').focus();else sin.scrollTop=scroll;
 }
 function openPick(rid,sv){const r=byId(rid);if(!r)return;if(sheet.hidden)lastFocus=document.activeElement;
@@ -1014,10 +1022,12 @@ function openAdd(){
   const seg=[['link','Import from a link'],['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>k==='link'?!!READER():sample||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${m===k}">${l}</button>`).join('');
   let body='';
   if(m==='link'){const L=w.link;
-    body=`<form class="form" id="lf"><label>Paste a link to a recipe from a cooking site, TikTok or YouTube<input type="url" id="lu" inputmode="url" autocomplete="off" placeholder="https://..." value="${esc(w.url||'')}"></label>
-    <div class="row"><button class="btn pri" type="submit" ${w.busy?'disabled':''}>Import recipe</button>${w.busy?'<span class="spin"></span> Reading the recipe…':''}</div>
+    body=`<form class="form" id="lf"><label>Paste a link to a recipe from a cooking site, TikTok or YouTube. To import several at once, paste one link per line.<textarea id="lu" inputmode="url" autocomplete="off" spellcheck="false" rows="3" placeholder="https://..." style="min-height:84px">${esc(w.url||'')}</textarea></label>
+    <div class="row"><button class="btn pri" type="submit" ${w.busy?'disabled':''}>Import recipe</button>${w.busy?`<span class="spin"></span> ${w.bulk?`Importing ${Math.min(w.bulk.items.length+1,w.bulk.total)} of ${w.bulk.total}…`:'Reading the recipe…'}`:''}</div>
     <p class="muted small">The recipe is added to the app for everyone, with a link back to the site it came from. To add your own family recipe, use "Type it in".</p>
     ${w.err?`<p class="warn">${esc(w.err)}</p>`:''}</form>
+    ${w.bulk?(()=>{const B=w.bulk.items,c=k=>B.filter(x=>x.st===k).length;return `<div class="wr"><h3>${w.busy?'Importing…':'Import finished'}</h3><p class="meta" style="margin:0 0 8px">${c('added')} added · ${c('dup')} already in the app · ${c('err')+c('partial')} couldn't be read</p>
+      <ul class="small" style="margin:0;padding-left:18px">${B.map((x,k)=>`<li>${x.st==='added'?'✓':x.st==='dup'?'•':'✗'} ${x.id?`<button class="linkish" data-act="open" data-id="${esc(x.id)}">${esc(x.n)}</button>`:esc(x.n||(x.d&&x.d.recipe&&x.d.recipe.name)||siteName(x.u)||x.u)}${x.st==='dup'?' <span class="muted">(already in the app)</span>':x.st==='partial'?` <span class="muted">(no written recipe)</span> <button class="linkish" data-act="bulkfix" data-v="${k}">Fill it in</button>`:x.st==='err'?` <span class="muted">(${esc(x.err)})</span>`:''}</li>`).join('')}</ul></div>`})():''}
     ${L?`<div class="wr"><h3>${esc(L.n)}</h3><p class="meta" style="margin:0 0 8px">${L.dup?'This recipe was already in the app.':'Added to the app for everyone.'}</p><div class="row"><button class="btn pri sm" data-act="open" data-id="${esc(L.id)}">Open recipe</button><button class="btn sm" data-act="add" data-id="${esc(L.id)}">Add to plan</button></div></div>`:''}`;
   }else if(m==='web'){
     body=!sample?`<p class="muted">Recipe search uses Claude and works when this app is open in Claude while you're signed in.</p>`:!canSearch?`<p class="muted">Web search isn't available on your account here. You can still paste a recipe from any site.</p>`:
@@ -1161,6 +1171,11 @@ function act(a,el){
    case 'togf':ui.showF=!ui.showF;break;
    case 'style':tog(ui.f.style,v);ui.page=1;break;
    case 'prot':tog(ui.f.prot,v);ui.page=1;break;
+   case 'pubrec':{const r=byId(id);if(!r)return;if(ui.pubArm!==id){ui.pubArm=id;openSheet(id,true);return}ui.pubArm=null;
+     if(!r.ing.length||!r.st.length){toast('Add ingredients and steps before sharing.');return}
+     const raw={id:'ln'+spHash('mine:'+r.id+':'+r.n),n:r.n,meal:r.meal,min:r.min,sv:r.sv,cu:r.cu,img:r.img||'',src:httpsOnly(r.src)||'',ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||''})),st:r.st};
+     const safe=libPut(raw);if(safe)libShare([safe]);S.recipes.pub=(S.recipes.pub||[]).concat(id);save('recipes');toast('Shared with everyone. Thanks!');break}
+   case 'bulkfix':{const x=ui.web.bulk&&ui.web.bulk.items[+v];if(x&&x.st==='partial')partialForm(x);return}
    case 'rate':rateRecipe(id,+v);break;
    case 'rt':ui.f.rt=+v||0;ui.page=1;break;
    case 'cu':ui.f.cu=ui.f.cu===v?'':v;ui.page=1;if(ui.f.cu&&STANDALONE&&spKey()){render();onlSearch(false);return}break;
@@ -1269,7 +1284,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='dis'||t.id==='sti')acShow(t);
   if(t.id==='cuq'){if(!t.value.trim()&&ui.f.cu){ui.f.cu='';ui.page=1;render();const n=document.getElementById('cuq');n.focus();acShow(n)}else acShow(t)}
   if(t.id&&t.id.startsWith('f-')&&ui.draft){ui.draft[t.id.slice(2)]=t.value}
-  if(t.id==='wq')ui.web.q=t.value;if(t.id==='pt')ui.web.paste=t.value;
+  if(t.id==='wq')ui.web.q=t.value;if(t.id==='lu')ui.web.url=t.value;if(t.id==='pt')ui.web.paste=t.value;
 });
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;const st=S.settings;
   if(f.id==='hhf'){hhJoin(document.getElementById('hhc').value);return}
@@ -1305,7 +1320,8 @@ function start(data){
   if(data&&data.f)ui.f=data.f;
   route();
   if(ui.draft)openForm();
-  try{const q=new URLSearchParams(location.search).get('join');if(q&&hhOK()&&!HH.code){ui.joinPrefill=fmtCode(cleanCode(q));history.replaceState(null,'',location.pathname+'#prefs');route()}}catch(e){}
+  try{const sp=new URLSearchParams(location.search);const shared=[sp.get('url'),sp.get('text'),sp.get('title')].filter(Boolean).join('\n');if(shared&&READER()&&linksIn(shared).length){history.replaceState(null,'',location.pathname+'#recipes');route();ui.draft=null;ui.addMode='link';ui.web.url=linksIn(shared).join('\n');ui.web.err='';openAdd();importLink(ui.web.url)}}catch(e){}
+   try{const q=new URLSearchParams(location.search).get('join');if(q&&hhOK()&&!HH.code){ui.joinPrefill=fmtCode(cleanCode(q));history.replaceState(null,'',location.pathname+'#prefs');route()}}catch(e){}
   loadSite();connect();connectHH(false);loadAppKey();loadLib();loadRatings();
 }
 const hot=window.claude?.hot;
