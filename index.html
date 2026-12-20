@@ -698,6 +698,13 @@ function buildList(){
 /* ---------- Online recipes (Spoonacular, standalone site only) ---------- */
 const STANDALONE=!window.claude?.use;
 const ONL={res:[],busy:false,err:'',key:'',off:0,more:false,cache:{}};
+const SPTTL=3600e3; /* Spoonacular terms: shared results are kept for 1 hour */
+function spHash(t){let h=2166136261,g=5381;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h=Math.imul(h^c,16777619);g=Math.imul(g,33)^c}return (h>>>0).toString(36)+(g>>>0).toString(36)}
+function spSafe(x){if(!x||typeof x!=='object')return null;const str=v=>typeof v==='string'?v.slice(0,3000):'',https=v=>/^https:\/\//.test(v||'')?String(v):'';
+  return {id:'sp'+(+x.spid||0),spid:+x.spid||0,n:str(x.n)||'Recipe',meal:'bdlsx'.includes(x.meal)&&x.meal.length===1?x.meal:'d',min:+x.min||30,sv:+x.sv||4,cu:str(x.cu)||'Other',img:https(x.img),src:https(x.src),
+    ing:(Array.isArray(x.ing)?x.ing:[]).slice(0,60).map(i=>({q:+i.q||0,u:str(i.u),n:str(i.n).toLowerCase(),note:''})).filter(i=>i.n),st:(Array.isArray(x.st)?x.st:[]).slice(0,40).map(str).filter(Boolean)}}
+async function spShared(key){if(!window.MP_FB)return null;try{const f=await hhDb();const c=await f.get('spcache/'+spHash(key));if(c&&Date.now()-(+c.at||0)<SPTTL&&typeof c.d==='string')return JSON.parse(c.d)}catch(e){}return null}
+async function spShare(key,d){if(!window.MP_FB)return;try{const f=await hhDb();await f.doc('spcache/'+spHash(key)).set({at:Date.now(),d:JSON.stringify(d)})}catch(e){}}
 const spKey=()=>S.settings.spk||window.MP_SPK||ONL.appKey||'';
 async function loadAppKey(){if(!STANDALONE||!window.MP_FB||window.MP_SPK)return;try{const f=await hhDb();const c=await f.get('public/config');if(c&&typeof c.spoonacularKey==='string'&&c.spoonacularKey.trim()){ONL.appKey=c.spoonacularKey.trim();if(ui.tab==='recipes'||ui.tab==='prefs')render()}}catch(e){}}
 const SPC=['African','American','British','Cajun','Caribbean','Chinese','Eastern European','European','French','German','Greek','Indian','Irish','Italian','Japanese','Jewish','Korean','Latin American','Mediterranean','Mexican','Middle Eastern','Nordic','Southern','Spanish','Thai','Vietnamese'];
@@ -724,17 +731,17 @@ function onlParams(){const st=S.settings,f=ui.f,p=new URLSearchParams();
 function onlLabel(){const f=ui.f;return [ui.q.trim()&&`"${ui.q.trim()}"`,f.cu,ui.meal!=='all'&&MEALS[ui.meal].toLowerCase()].filter(Boolean).join(' ')||'popular recipes'}
 async function onlSearch(more){const key=spKey();if(!key||ONL.busy)return;ONL.busy=true;ONL.err='';if(!more){ONL.off=0;ONL.res=[]}render();
   const p=onlParams();p.set('number','12');p.set('offset',String(ONL.off));p.set('sort',ui.q.trim()?'meta-score':'popularity');p.set('instructionsRequired','true');p.set('addRecipeInformation','true');p.set('addRecipeInstructions','true');p.set('fillIngredients','true');p.set('apiKey',key);
-  try{const url='https://api.spoonacular.com/recipes/complexSearch?'+p;const ck=url.replace(/apiKey=[^&]*/,'');const hit=ONL.cache[ck];const r=hit?{ok:true,status:200,json:async()=>hit}:await fetch(url);
+  try{const url='https://api.spoonacular.com/recipes/complexSearch?'+p;const ck=url.replace(/apiKey=[^&]*/,'');let hit=ONL.cache[ck];if(!hit){const sh=await spShared('s'+ck);if(sh&&Array.isArray(sh.r))hit={r:sh.r,totalResults:+sh.t||0}}const r=hit?{ok:true,status:200,json:async()=>hit}:await fetch(url);
     if(r.status===401)throw new Error('That Spoonacular key was not accepted. Check it in Settings.');
     if(r.status===402)throw new Error('The app has used up today\'s free online searches. They reset tomorrow.');
     if(!r.ok)throw new Error('Online search failed ('+r.status+'). Try again in a minute.');
-    const d=await r.json();if(!hit)ONL.cache[ck]=d;const got=(d.results||[]).map(fromSp).map(x=>norm(x,'web'));
+    const d=await r.json();const raw=d.r?d.r.map(spSafe).filter(Boolean):(d.results||[]).map(fromSp);if(!hit){const z={r:raw,totalResults:d.totalResults||0};ONL.cache[ck]=z;spShare('s'+ck,{r:raw,t:z.totalResults})}const got=raw.map(x=>norm(x,'web'));
     ONL.res=ONL.res.concat(got.filter(g=>!ONL.res.some(o=>o.id===g.id)));ONL.off+=12;ONL.more=(d.totalResults||0)>ONL.off;ONL.key=onlLabel();ONL.total=d.totalResults||0;
     if(!got.length)ONL.err='No online recipes matched. Try a different search or fewer filters.';
   }catch(e){ONL.err=e&&e.message&&!/fetch/i.test(e.message)?e.message:'Could not reach the recipe service. Check your internet connection.'}
   ONL.busy=false;render()}
 async function onlFull(r){if(!r||r.kind!=='web'||(r.ing.length&&r.st.length)||!spKey())return r;
-  try{const x=await (await fetch(`https://api.spoonacular.com/recipes/${r.id.slice(2)}/information?apiKey=${encodeURIComponent(spKey())}`)).json();const n=norm(fromSp(x),'web');const i=ONL.res.findIndex(o=>o.id===r.id);if(i>=0)ONL.res[i]=n;return n}catch(e){return r}}
+  try{const ik='i'+r.id.slice(2);let raw=null;const sh=await spShared(ik);if(sh&&sh.r)raw=spSafe(sh.r);if(!raw){const x=await (await fetch(`https://api.spoonacular.com/recipes/${r.id.slice(2)}/information?apiKey=${encodeURIComponent(spKey())}`)).json();if(!x||!x.id)return r;raw=fromSp(x);spShare(ik,{r:raw})}const n=norm(raw,'web');const i=ONL.res.findIndex(o=>o.id===r.id);if(i>=0)ONL.res[i]=n;return n}catch(e){return r}}
 function keepWeb(id){const r=ONL.res.find(o=>o.id===id);if(r&&!S.recipes.list.some(x=>x.id===id)){storeRecipe({...r,ing:r.ing.map(i=>({q:i.q,u:i.u,n:i.n,note:i.note||''}))})}}
 function onlSection(){if(!STANDALONE)return '';const st=S.settings;
   if(!spKey())return `<div class="online"><h3>Want more recipes?</h3><p class="muted" style="margin:0 0 8px">Add your free Spoonacular key in <a href="#prefs">Settings</a> to search thousands more recipes with photos.</p></div>`;
