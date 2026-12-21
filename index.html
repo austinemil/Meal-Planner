@@ -542,8 +542,20 @@ async function fetchLink(u){let d={};
   const raw={id,n:String(x.name||'Recipe'),meal:linkMeal(x.category+' '+x.name),min:+x.minutes||30,sv:+x.servings||4,cu,img:x.image||'',src:url,
     ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[],rt:x.rating?{v:x.rating.value,n:x.rating.count,k:'ratings',by:siteName(url)}:null};
   if(!raw.ing.length||!raw.st.length)return {st:'err',u,n:raw.n,err:"That page doesn't list ingredients and steps the app can read."};
-  const had=LIBIDS.has(id);const safe=libPut(raw);if(safe)libShare([safe]);
-  return {st:safe?'added':'dup',u,id,n:raw.n}}
+  const m=findSame(raw);if(m&&m.how!=='similar')return {st:'dup',u,id:m.r.id,n:m.r.n,how:m.how};
+  if(LIBIDS.has(id)){const e=byId(id);return {st:'dup',u,id,n:e?e.n:raw.n,how:'source'}}
+  const safe=libPut(raw);if(safe)libShare([safe]);
+  return {st:safe?'added':'dup',u,id,n:raw.n,sim:m?{id:m.r.id,n:m.r.n}:null}}
+/* Is this recipe already in the app? Same link, same dish name, or (nearly) the same ingredients */
+const srcKey=u=>{u=String(u||'').toLowerCase();const v=/\/video\/(\d{8,})/.exec(u)||/[?&]v=([\w-]{11})/.exec(u)||/youtu\.be\/([\w-]{11})/.exec(u)||/\/shorts\/([\w-]{11})/.exec(u);return v?'v:'+v[1]:u.replace(/^https?:\/\/(www\.|m\.)?/,'').replace(/[?#].*$/,'').replace(/\/+$/,'')};
+const ingSet=r=>new Set((r.ing||[]).map(i=>i.k||i.n).filter(Boolean));
+function findSame(raw){const me=norm(raw,'site'),sk=srcKey(raw.src),mi=ingSet(me);let best=null,bs=0;
+  for(const r of allRecipes().concat(LIB)){if(!r||r.id===raw.id&&!LIBIDS.has(r.id))continue;
+    if(sk&&r.src&&srcKey(r.src)===sk)return {r,how:'source'};
+    if(me.tk&&r.tk===me.tk)return {r,how:'name'};
+    if(mi.size>=5&&r.ing&&r.ing.length>=5){const ri=ingSet(r);let c=0;mi.forEach(k=>{if(ri.has(k))c++});const j=c/(mi.size+ri.size-c);if(j>bs){bs=j;best=r}}}
+  return bs>=0.9&&mi.size>=7?{r:best,how:'ingredients'}:bs>=0.6?{r:best,how:'similar'}:null}
+const DUPMSG={source:'This recipe is already in the app (same link).',name:'A recipe with this name is already in the app.',ingredients:'A recipe with the same ingredients is already in the app.'};
 function partialForm(res){const x=res.d.recipe,d=res.d;
   ui.draft={id:'',n:String(x.name||''),meal:'d',min:30,sv:4,cu:guessCu(x.name+' '+(x.ingredients||[]).join(' ')+' '+(d.text||''),''),ing:(x.ingredients||[]).join('\n'),st:(x.steps||[]).length?x.steps.join('\n'):(x.ingredients||[]).length?'':String(d.text||''),src:httpsOnly(x.url)||res.u};
   ui.addMode='type';openForm();toast("This video doesn't have the recipe written out. Fill in what's missing, then save it.")}
@@ -553,7 +565,7 @@ async function importLink(text){const w=ui.web;w.link=null;w.bulk=null;const url
   w.busy=true;w.err='';
   if(urls.length===1){openAdd();const res=await fetchLink(urls[0]);w.busy=false;
     if(res.st==='partial'){partialForm(res);return}
-    if(res.st==='err')w.err=res.err+(res.st==='err'?' You can add it with "Type it in" instead.':'');else{w.link={id:res.id,n:res.n,dup:res.st==='dup'};w.url=''}
+    if(res.st==='err')w.err=res.err+(res.st==='err'?' You can add it with "Type it in" instead.':'');else{w.link={id:res.id,n:res.n,dup:res.st==='dup',how:res.how,sim:res.sim};w.url=''}
     if(ui.openId==='__add')openAdd();render();return}
   w.bulk={total:urls.length,items:[]};openAdd();
   for(const u of urls){const res=await fetchLink(u);w.bulk.items.push(res);if(ui.openId==='__add')openAdd()}
@@ -1029,8 +1041,8 @@ function openAdd(){
     <p class="muted small">The recipe is added to the app for everyone, with a link back to the site it came from. To add your own family recipe, use "Type it in".</p>
     ${w.err?`<p class="warn">${esc(w.err)}</p>`:''}</form>
     ${w.bulk?(()=>{const B=w.bulk.items,c=k=>B.filter(x=>x.st===k).length;return `<div class="wr"><h3>${w.busy?'Importing…':'Import finished'}</h3><p class="meta" style="margin:0 0 8px">${c('added')} added · ${c('dup')} already in the app · ${c('err')+c('partial')} couldn't be read</p>
-      <ul class="small" style="margin:0;padding-left:18px">${B.map((x,k)=>`<li>${x.st==='added'?'✓':x.st==='dup'?'•':'✗'} ${x.id?`<button class="linkish" data-act="open" data-id="${esc(x.id)}">${esc(x.n)}</button>`:esc(x.n||(x.d&&x.d.recipe&&x.d.recipe.name)||siteName(x.u)||x.u)}${x.st==='dup'?' <span class="muted">(already in the app)</span>':x.st==='partial'?` <span class="muted">(no written recipe)</span> <button class="linkish" data-act="bulkfix" data-v="${k}">Fill it in</button>`:x.st==='err'?` <span class="muted">(${esc(x.err)})</span>`:''}</li>`).join('')}</ul></div>`})():''}
-    ${L?`<div class="wr"><h3>${esc(L.n)}</h3><p class="meta" style="margin:0 0 8px">${L.dup?'This recipe was already in the app.':'Added to the app for everyone.'}</p><div class="row"><button class="btn pri sm" data-act="open" data-id="${esc(L.id)}">Open recipe</button><button class="btn sm" data-act="add" data-id="${esc(L.id)}">Add to plan</button></div></div>`:''}`;
+      <ul class="small" style="margin:0;padding-left:18px">${B.map((x,k)=>`<li>${x.st==='added'?'✓':x.st==='dup'?'•':'✗'} ${x.id?`<button class="linkish" data-act="open" data-id="${esc(x.id)}">${esc(x.n)}</button>`:esc(x.n||(x.d&&x.d.recipe&&x.d.recipe.name)||siteName(x.u)||x.u)}${x.st==='dup'?` <span class="muted">(already in the app${x.how==='ingredients'?', same ingredients':x.how==='name'?', same name':''})</span>`:x.sim?` <span class="muted">(similar to </span><button class="linkish" data-act="open" data-id="${esc(x.sim.id)}">${esc(x.sim.n)}</button><span class="muted">)</span>`:x.st==='partial'?` <span class="muted">(no written recipe)</span> <button class="linkish" data-act="bulkfix" data-v="${k}">Fill it in</button>`:x.st==='err'?` <span class="muted">(${esc(x.err)})</span>`:''}</li>`).join('')}</ul></div>`})():''}
+    ${L?`<div class="wr"><h3>${esc(L.n)}</h3><p class="meta" style="margin:0 0 8px">${L.dup?esc(DUPMSG[L.how]||DUPMSG.source)+' Here it is:':'Added to the app for everyone.'}</p>${L.sim?`<p class="small" style="margin:0 0 8px">ℹ️ A recipe with mostly the same ingredients is already in the app: <button class="linkish" data-act="open" data-id="${esc(L.sim.id)}">${esc(L.sim.n)}</button></p>`:''}<div class="row"><button class="btn pri sm" data-act="open" data-id="${esc(L.id)}">Open recipe</button><button class="btn sm" data-act="add" data-id="${esc(L.id)}">Add to plan</button></div></div>`:''}`;
   }else if(m==='web'){
     body=!sample?`<p class="muted">Recipe search uses Claude and works when this app is open in Claude while you're signed in.</p>`:!canSearch?`<p class="muted">Web search isn't available on your account here. You can still paste a recipe from any site.</p>`:
     `<form class="row" id="wf"><input type="search" id="wq" value="${esc(w.q)}" placeholder="e.g. crockpot chicken tortilla soup" aria-label="Recipe to search for" style="flex:1 1 240px"><button class="btn pri" type="submit" ${w.busy?'disabled':''}>Search</button></form>
