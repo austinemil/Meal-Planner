@@ -66,6 +66,12 @@ textarea{width:100%;min-height:120px;resize:vertical}
 .flt{background:var(--card);border-radius:18px;padding:14px 16px;margin-top:12px}
 .flt h4{margin:10px 0 6px;font-size:14px;color:var(--sub);font-weight:600}
 .flt h4:first-child{margin-top:0}
+.shelf{margin:22px 0 4px}.shelf .row{margin:0 0 8px;align-items:baseline}.shelf h3{margin:0;font-size:1.15rem}
+.shrow{display:grid;grid-auto-flow:column;grid-auto-columns:min(74%,260px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 2px 6px;margin:0 -2px}
+.shrow::-webkit-scrollbar{display:none}.shrow .card{scroll-snap-align:start}
+.shed{list-style:none;margin:0;padding:0}.shed li{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line)}.shed label{display:flex;gap:8px;align-items:center}
+.shrow.big{grid-auto-columns:min(86%,340px)}
+.linkbtn{background:none;border:0;color:var(--redk);font-weight:600;cursor:pointer;padding:4px 0;font-size:.95rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:16px;margin:16px 0 20px}
 .card{background:var(--card);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .card .art{display:block;width:100%;border:0;padding:0;background:none;aspect-ratio:4/3;overflow:hidden}
@@ -909,10 +915,44 @@ function vRecipes(){
   <div class="row" style="margin-top:12px"><button class="btn sm" data-act="clearf">Clear filters</button><span class="muted small">"Mostly pantry staples" means 3 or fewer things you'd need to buy, based on the pantry list in Settings.</span></div></div>`:''}
   ${siteState==='loading'||hidden?`<p class="muted small" style="margin:10px 0 0">${siteState==='loading'?'<span class="spin"></span> Loading the full recipe library… ':''}${hidden?'Some recipes are hidden by your settings (<a href="#prefs">change</a>)':''}</p>`:''}
   ${(ui.q.trim()||f.cu)?onlSection():''}
+  ${browsing()?shelves(rows)+'<h3 style="margin:26px 0 0;font-size:1.15rem">All recipes</h3>':''}
   <div class="grid" id="list">${shown.length?shown.map(x=>card(x)).join(''):'<div class="empty">No recipes match. Try another search or clear some filters.</div>'}</div>
   ${rows.length>shown.length?`<div class="row" style="justify-content:center;margin-bottom:24px"><button class="btn" data-act="more">Show more (${rows.length-shown.length} left)</button></div>`:''}
   ${(ui.q.trim()||f.cu)?'':onlSection()}`;
 }
+/* Front page shelves: shown when nothing is searched or filtered. Each person can pick and order them (saved on this device) */
+const browsing=()=>!ui.q.trim()&&!ui.f.cu&&!nF()&&ui.meal==='all'&&ui.f.sort==='rec';
+const SHCUS=['Mexican','Italian','Chinese','Indian','Thai','Japanese','American','Mediterranean','Greek','Korean','French'];
+const SHELF_DEF=[['rec','Recommended for you',1],['top','Top rated',1],['quick','Quick & easy',1],['new','Recently added',1],['fav','Your favorites',1],['comfort','Comfort food',1],['cu','Cuisine of the day',1],['light','Light & fresh',1],['slow','Slow cooker',1],
+ ['pasta','Pasta & noodles',0],['soup','Soups & stews',0],['grill','Grill & BBQ',0],['spicy','Spicy',0],['few','7 ingredients or fewer',0],['veg','Vegetarian',0],['chicken','Chicken dinners',0],['seafood','Seafood',0],['b','Breakfast',0],['x','Desserts',0]];
+function shelfCfg(){let c=null;try{c=JSON.parse(localStorage.getItem('mp.shelves')||'null')}catch(e){}
+  const keys=SHELF_DEF.map(d=>d[0]);let order=c&&Array.isArray(c.order)?c.order.filter(k=>keys.includes(k)):[];keys.forEach(k=>{if(!order.includes(k))order.push(k)});
+  const on=c&&Array.isArray(c.on)?c.on.filter(k=>keys.includes(k)):SHELF_DEF.filter(d=>d[2]).map(d=>d[0]);return {order,on}}
+function shelfSave(c){try{localStorage.setItem('mp.shelves',JSON.stringify(c))}catch(e){}}
+const shTitle=k=>(SHELF_DEF.find(d=>d[0]===k)||[,k])[1];
+function shelves(rows){const used=new Set(),out=[];const pool=rows.filter(x=>imgSrc(x.r));const cfg=shelfCfg();
+  const score=r=>r.rt?r.rt.v+Math.log10(1+(r.rt.n||0))/10:0;const mix=(a,b)=>hsh(a.r.id)-hsh(b.r.id),best=(a,b)=>score(b.r)-score(a.r)||mix(a,b);
+  const take=(list,n)=>{const got=[];for(const x of list){if(got.length>=n)break;if(!x||used.has(x.r.id))continue;got.push(x)}got.forEach(x=>used.add(x.r.id));return got};
+  const add=(see,title,list,n,big)=>{const got=take(list,n);if(got.length>=3)out.push(`<section class="shelf" aria-label="${esc(title)}"><div class="row"><h3 class="sp">${esc(title)}</h3>${see?`<button class="linkbtn" data-act="shelf" data-v="${esc(see)}">See all →</button>`:''}</div><div class="shrow${big?' big':''}">${got.map(x=>card(x)).join('')}</div></section>`)};
+  const tag=t=>pool.filter(x=>x.r.tg.includes(t)).sort(mix);const day=Math.floor(Date.now()/864e5);
+  const B={rec:()=>add('','Recommended for you',pool.filter(x=>x.r.meal==='d'&&x.r.rt&&x.r.rt.v>=4).sort(mix),6,true),
+    top:()=>add('top','Top rated',pool.slice().sort(best),10),
+    quick:()=>add('quick','Quick & easy',pool.filter(x=>x.r.min<=30&&x.r.ing.length<=10).sort(best),10),
+    new:()=>{const ids=new Map(pool.map(x=>[x.r.id,x]));add('','Recently added',LIB.slice().reverse().map(r=>ids.get(r.id)).filter(Boolean),10)},
+    fav:()=>add('fav','Your favorites',pool.filter(x=>S.recipes.favs.includes(x.r.id)),10),
+    cu:()=>{for(const k of [0,1]){const c=SHCUS[(day*2+k)%SHCUS.length];add('cu:'+c,c+' night',pool.filter(x=>x.r.cu===c).sort(best),10)}},
+    slow:()=>add('style:slow','Slow cooker',pool.filter(x=>x.r.meal==='d'&&/slow cooker|slow-cooker|crock ?pot|instant pot|pressure cooker|braise|stew|pot roast|pulled|bourguignon|osso buco|chili\b|carnitas|barbacoa|birria/.test(x.r.hay)).sort(mix),10),
+    veg:()=>add('prot:veg','Vegetarian',pool.filter(x=>x.r.pr==='veg').sort(mix),10),
+    chicken:()=>add('prot:chicken','Chicken dinners',pool.filter(x=>x.r.pr==='chicken'&&x.r.meal==='d').sort(mix),10),
+    seafood:()=>add('prot:seafood','Seafood',pool.filter(x=>x.r.pr==='seafood').sort(mix),10),
+    b:()=>add('meal:b','Breakfast',pool.filter(x=>x.r.meal==='b').sort(best),10),
+    x:()=>add('meal:x','Desserts',pool.filter(x=>x.r.meal==='x').sort(best),10)};
+  for(const k of cfg.order){if(!cfg.on.includes(k))continue;if(B[k])B[k]();else if(STYLES[k])add('style:'+k,shTitle(k),tag(k),10)}
+  return `<div class="row" style="margin:18px 0 0"><span class="sp"></span><button class="linkbtn" data-act="shedit" aria-expanded="${!!ui.shEdit}">⚙️ Customize</button></div>${ui.shEdit?shelfEditor(cfg):''}`+out.join('')}
+function shelfEditor(cfg){return `<div class="flt" id="shed"><h4 style="margin-top:0">Rows on this page</h4><p class="muted small" style="margin:0 0 8px">Turn rows on or off and move them up or down. This is saved on this phone.</p>
+  <ul class="shed">${cfg.order.map((k,i)=>`<li><label><input type="checkbox" data-act="shon" data-v="${k}" ${cfg.on.includes(k)?'checked':''}> ${esc(shTitle(k))}</label><span class="sp"></span>
+  <button class="btn sm" data-act="shmv" data-v="${k}:-1" aria-label="Move ${esc(shTitle(k))} up" ${i?'':'disabled'}>↑</button><button class="btn sm" data-act="shmv" data-v="${k}:1" aria-label="Move ${esc(shTitle(k))} down" ${i<cfg.order.length-1?'':'disabled'}>↓</button></li>`).join('')}</ul>
+  <div class="row" style="margin-top:10px"><button class="btn sm pri" data-act="shedit">Done</button><button class="btn sm" data-act="shreset">Reset to default</button></div></div>`}
 function card({r,c,m}){
   const n=countIn(r.id),fav=S.recipes.favs.includes(r.id);const web=r.kind==='web';
   return `<article class="card"><button class="art" data-act="open" data-id="${esc(r.id)}" aria-label="Open ${esc(r.n)}" tabindex="-1">${pic(r)}</button><div class="body">
@@ -1224,6 +1264,11 @@ function act(a,el){
    case 'pantry':ui.f.pantry=!ui.f.pantry;ui.page=1;break;
    case 'clearf':ui.f={style:[],prot:[],cu:'',src:'all',pantry:false,rt:0,sort:ui.f.sort};ui.page=1;break;
    case 'more':ui.page++;break;
+   case 'shedit':ui.shEdit=!ui.shEdit;break;
+   case 'shon':{const c=shelfCfg();c.on=el.checked?[...new Set(c.on.concat(v))]:c.on.filter(k=>k!==v);shelfSave(c);break}
+   case 'shmv':{const[k,d]=String(v).split(':');const c=shelfCfg(),i=c.order.indexOf(k),j=i+(+d);if(i>=0&&j>=0&&j<c.order.length){[c.order[i],c.order[j]]=[c.order[j],c.order[i]];shelfSave(c)}render();document.querySelector(`[data-act="shmv"][data-v="${k}:${d}"]`)?.focus();return}
+   case 'shreset':try{localStorage.removeItem('mp.shelves')}catch(e){}break;
+   case 'shelf':{const[k,x]=String(v).split(':');if(k==='top')ui.f.sort='top';else if(k==='quick'){if(!ui.f.style.includes('quick'))ui.f.style.push('quick')}else if(k==='fav')ui.f.src='fav';else if(k==='style'&&STYLES[x]){if(!ui.f.style.includes(x))ui.f.style.push(x)}else if(k==='cu')ui.f.cu=x;else if(k==='prot'&&PROTS[x])ui.f.prot=[x];else if(k==='meal'&&MEALS[x])ui.meal=x;ui.page=1;render();scrollTo({top:0});return}
    case 'fav':{keepWeb(id);tog(S.recipes.favs,id);save('recipes');break}
    case 'onl':onlSearch(false);return;
    case 'onlmore':onlSearch(true);return;
