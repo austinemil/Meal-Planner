@@ -80,6 +80,9 @@ function savePacks(ix, fresh) {
   fs.writeFileSync(new URL('index.json', LIBDIR), JSON.stringify(ix, null, 1) + '\n');
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Spoonacular allows a few requests per second; pause between calls and retry a 429 with a growing wait
+async function sp(url) { for (let k = 0; k < 5; k++) { await sleep(400 + k * 2000); const r = await fetch(url); if (r.status !== 429) return r; console.log('Rate limited, waiting…'); } return fetch(url); }
 async function main() {
   const auth = await (await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${cfg.apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"returnSecureToken":true}' })).json();
   if (!auth.idToken) throw new Error('Firebase sign-in failed');
@@ -100,7 +103,7 @@ async function main() {
   while (noNu.size && state.nuI < (state.done || []).length && calls < MAX_CALLS) {
     const [tk, off] = [state.done[state.nuI].replace(/@\d+$/, ''), +state.done[state.nuI].split('@').pop()];
     const p = new URLSearchParams({ ...JSON.parse(tk), number: '100', offset: String(off), sort: 'popularity', instructionsRequired: 'true', addRecipeInformation: 'true', addRecipeNutrition: 'true', apiKey: key });
-    const r = await fetch('https://api.spoonacular.com/recipes/complexSearch?' + p); calls++;
+    const r = await sp('https://api.spoonacular.com/recipes/complexSearch?' + p); calls++;
     if (r.status === 402) { console.log('Daily points used up.'); stop = true; break; }
     if (!r.ok) { console.log('Spoonacular error ' + r.status); stop = true; break; }
     const left = +r.headers.get('x-api-quota-left'), used = +r.headers.get('x-api-quota-used');
@@ -120,7 +123,7 @@ async function main() {
     state.done = state.done || [];
     if ((_o !== undefined && state.off > 0) || (state.tot[tk] !== undefined && off >= state.tot[tk]) || state.done.includes(tk + '@' + off)) { advance(); if (laps) break; continue; }
     const p = new URLSearchParams({ ...qp, number: '100', offset: String(off), sort: 'popularity', instructionsRequired: 'true', addRecipeInformation: 'true', addRecipeInstructions: 'true', fillIngredients: 'true', addRecipeNutrition: 'true', apiKey: key });
-    const r = await fetch('https://api.spoonacular.com/recipes/complexSearch?' + p);
+    const r = await sp('https://api.spoonacular.com/recipes/complexSearch?' + p);
     calls++;
     if (r.status === 402) { console.log('Daily points used up.'); break; }
     if (!r.ok) { console.log('Spoonacular error ' + r.status); break; }
