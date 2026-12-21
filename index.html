@@ -66,6 +66,8 @@ textarea{width:100%;min-height:120px;resize:vertical}
 .flt{background:var(--card);border-radius:18px;padding:14px 16px;margin-top:12px}
 .flt h4{margin:10px 0 6px;font-size:14px;color:var(--sub);font-weight:600}
 .flt h4:first-child{margin-top:0}
+.tophd h2{font-size:22px;margin:4px 0}.srow{margin-top:6px}.chips.scroll.one{flex-wrap:nowrap;margin-top:10px}.dd{flex:none;field-sizing:content;appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center;color:var(--ink);border-radius:999px;border-width:1.5px;min-height:40px;padding:6px 30px 6px 14px;font:inherit;font-weight:500;font-size:15px;max-width:60vw}.dd.on{background-color:var(--ink);color:var(--bg);border-color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E")}
+.btn.on{border-color:var(--redk);color:var(--redk)}
 .shelf{margin:22px 0 4px}.shelf .row{margin:0 0 8px;align-items:baseline}.shelf h3{margin:0;font-size:1.15rem}
 .shrow{display:grid;grid-auto-flow:column;grid-auto-columns:min(74%,260px);gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 2px 6px;margin:0 -2px}
 .shrow::-webkit-scrollbar{display:none}.shrow .card{scroll-snap-align:start}
@@ -893,7 +895,7 @@ function filtered(){
   return {rows,hidden};
 }
 const DAYSEED=new Date().toDateString();const hsh=id=>{let h=0;const t=id+DAYSEED;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h};
-const nF=()=>ui.f.style.length+ui.f.prot.length+(ui.f.cu?1:0)+(ui.f.src!=='all'?1:0)+(ui.f.pantry?1:0)+(+ui.f.rt?1:0);
+const nF=()=>ui.f.style.length+ui.f.prot.length+(ui.f.src!=='all'&&ui.f.src!=='fav'?1:0)+(+ui.f.rt?1:0);
 function vRecipes(){
   const st=S.settings,f=ui.f;const {rows,hidden}=filtered();const per=36,shown=rows.slice(0,ui.page*per);
   const cuisines=[...new Set(allRecipes().filter(r=>st.meals.includes(r.meal)).map(r=>r.cu))].sort();
@@ -901,14 +903,16 @@ function vRecipes(){
   const total=allRecipes().filter(r=>!r.hide).length;
   const QC=['Mexican','Chinese','Italian','Indian','Thai','Japanese','American','Greek','French','Caribbean','Middle Eastern','Spanish','Vietnamese','British'].filter(c=>cuisines.includes(c));
   if(f.cu&&!QC.includes(f.cu))QC.unshift(f.cu);
-  return `<div class="row"><h2 class="sp">Pick this week's meals</h2><button class="btn" data-act="newrec">+ Add recipes</button></div>
-  <div class="row"><input type="search" id="q" placeholder="Search recipes or ingredients" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 240px">
-  <button class="btn" data-act="togf" aria-expanded="${ui.showF}">Filters${nF()?' ('+nF()+')':''}</button>
-  <select id="sort" data-act="sort" aria-label="Sort recipes">${[['rec','Sort: Recommended'],['quick','Sort: Quickest'],['need','Sort: Fewest to buy'],['top','Sort: Top rated'],['az','Sort: A to Z']].map(([v,l])=>`<option value="${v}" ${f.sort===v?'selected':''}>${l}</option>`).join('')}</select></div>
-  <div class="cur"><div class="acw"><input type="search" id="cuq" placeholder="Search cuisines" value="${esc(f.cu)}" aria-label="Search cuisines" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="cuq-l" aria-expanded="false"><ul class="acl" id="cuq-l" hidden></ul></div>
-  <div class="chips scroll" role="group" aria-label="Popular cuisines">${QC.map(c=>ch('cu',c,c,f.cu===c)).join('')}</div></div>
-  <div class="chips" style="margin-top:10px">${ch('meal','all','All',ui.meal==='all')}${st.meals.map(k=>ch('meal',k,MEALS[k],ui.meal===k)).join('')}${ch('pantry','1','Mostly pantry staples',f.pantry)}${ch('src','fav','♥ Favorites',f.src==='fav')}</div>
-  ${ui.showF?`<div class="flt" id="flt"><h4>Style</h4><div class="chips">${Object.entries(STYLES).map(([k,l])=>ch('style',k,l,f.style.includes(k))).join('')}</div>
+  const SO=[['rec','Recommended'],['top','Top rated'],['quick','Quickest'],['need','Fewest to buy'],['az','A to Z']];
+  return `<div class="row tophd"><h2 class="sp">Pick this week's meals</h2><button class="btn sm" data-act="newrec">+ Add recipes</button></div>
+  <div class="row srow"><input type="search" id="q" placeholder="Search recipes or ingredients" value="${esc(ui.q)}" aria-label="Search recipes" style="flex:1 1 160px">
+  <button class="btn${nF()?' on':''}" data-act="togf" aria-expanded="${ui.showF}">Filters${nF()?' ('+nF()+')':''}</button></div>
+  <div class="chips scroll one" role="group" aria-label="Quick filters">
+  <select class="dd${ui.meal!=='all'?' on':''}" data-act="mealsel" aria-label="Meal">${[['all','All meals']].concat(st.meals.map(k=>[k,MEALS[k]])).map(([k,l])=>`<option value="${k}" ${ui.meal===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
+  <select class="dd${f.cu?' on':''}" data-act="cusel" aria-label="Cuisine"><option value="">Any cuisine</option>${cuisines.map(c=>`<option value="${esc(c)}" ${f.cu===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <select class="dd${f.sort!=='rec'?' on':''}" data-act="sort" aria-label="Sort">${SO.map(([k,l])=>`<option value="${k}" ${f.sort===k?'selected':''}>${k==='rec'?'Sort':l}</option>`).join('')}</select>
+  ${ch('src','fav','♥ Favorites',f.src==='fav')}${ch('pantry','1','Pantry staples',f.pantry)}</div>
+  ${ui.showF?`<div class="flt" id="flt"><h4 style="margin-top:0">Style</h4><div class="chips">${Object.entries(STYLES).map(([k,l])=>ch('style',k,l,f.style.includes(k))).join('')}</div>
   <h4>Main ingredient</h4><div class="chips">${Object.entries(PROTS).map(([k,l])=>ch('prot',k,l,f.prot.includes(k))).join('')}</div>
   <h4>Rating</h4><div class="chips">${[[0,'Any'],[4,'★ 4 and up'],[4.5,'★ 4.5 and up']].map(([k,l])=>ch('rt',k,l,(+f.rt||0)===k)).join('')}</div>
   <h4>Where recipes come from</h4><div class="chips">${ch('src','all','All',f.src==='all')}${ch('src','base','Quick classics',f.src==='base')}${ch('src','site','From recipe sites',f.src==='site')}${ch('src','mine','My recipes',f.src==='mine')}</div>
@@ -921,7 +925,7 @@ function vRecipes(){
   ${(ui.q.trim()||f.cu)?'':onlSection()}`;
 }
 /* Front page shelves: shown when nothing is searched or filtered. Each person can pick and order them (saved on this device) */
-const browsing=()=>!ui.q.trim()&&!ui.f.cu&&!nF()&&ui.meal==='all'&&ui.f.sort==='rec';
+const browsing=()=>!ui.q.trim()&&!ui.f.cu&&!nF()&&ui.meal==='all'&&ui.f.sort==='rec'&&!ui.f.pantry&&ui.f.src==='all';
 const SHCUS=['Mexican','Italian','Chinese','Indian','Thai','Japanese','American','Mediterranean','Greek','Korean','French'];
 const SHELF_DEF=[['rec','Recommended for you',1],['top','Top rated',1],['quick','Quick & easy',1],['new','Recently added',1],['fav','Your favorites',1],['comfort','Comfort food',1],['cu','Cuisine of the day',1],['light','Light & fresh',1],['slow','Slow cooker',1],
  ['pasta','Pasta & noodles',0],['soup','Soups & stews',0],['grill','Grill & BBQ',0],['spicy','Spicy',0],['few','7 ingredients or fewer',0],['veg','Vegetarian',0],['chicken','Chicken dinners',0],['seafood','Seafood',0],['b','Breakfast',0],['x','Desserts',0]];
@@ -948,7 +952,7 @@ function shelves(rows){const used=new Set(),out=[];const pool=rows.filter(x=>img
     b:()=>add('meal:b','Breakfast',pool.filter(x=>x.r.meal==='b').sort(best),10),
     x:()=>add('meal:x','Desserts',pool.filter(x=>x.r.meal==='x').sort(best),10)};
   for(const k of cfg.order){if(!cfg.on.includes(k))continue;if(B[k])B[k]();else if(STYLES[k])add('style:'+k,shTitle(k),tag(k),10)}
-  return `<div class="row" style="margin:18px 0 0"><span class="sp"></span><button class="linkbtn" data-act="shedit" aria-expanded="${!!ui.shEdit}">⚙️ Customize</button></div>${ui.shEdit?shelfEditor(cfg):''}`+out.join('')}
+  return out.join('')+`<div class="row" style="margin:14px 0 0"><span class="sp"></span><button class="linkbtn" data-act="shedit" aria-expanded="${!!ui.shEdit}">⚙️ Customize these rows</button></div>${ui.shEdit?shelfEditor(cfg):''}`}
 function shelfEditor(cfg){return `<div class="flt" id="shed"><h4 style="margin-top:0">Rows on this page</h4><p class="muted small" style="margin:0 0 8px">Turn rows on or off and move them up or down. This is saved on this phone.</p>
   <ul class="shed">${cfg.order.map((k,i)=>`<li><label><input type="checkbox" data-act="shon" data-v="${k}" ${cfg.on.includes(k)?'checked':''}> ${esc(shTitle(k))}</label><span class="sp"></span>
   <button class="btn sm" data-act="shmv" data-v="${k}:-1" aria-label="Move ${esc(shTitle(k))} up" ${i?'':'disabled'}>↑</button><button class="btn sm" data-act="shmv" data-v="${k}:1" aria-label="Move ${esc(shTitle(k))} down" ${i<cfg.order.length-1?'':'disabled'}>↓</button></li>`).join('')}</ul>
@@ -1260,9 +1264,12 @@ function act(a,el){
      if(!it)it=activeItems().filter(i=>i.rid===cook.id&&!i.done).sort((a,b)=>Math.abs(pd(a.date)-pd(t))-Math.abs(pd(b.date)-pd(t)))[0];
      stopCook();if(it&&!it.done){const u=snapUndo(['plan']);it.done=true;save('plan');toast('Nice! Marked as cooked',u)}break}
    case 'sort':ui.f.sort=el.value;ui.page=1;break;
+   case 'sortc':ui.f.sort=v;ui.page=1;break;
+   case 'mealsel':ui.meal=el.value;ui.page=1;break;
+   case 'cusel':ui.f.cu=el.value;ui.page=1;if(ui.f.cu&&STANDALONE&&spKey()){render();onlSearch(false);return}break;
    case 'src':ui.f.src=ui.f.src===v?'all':v;ui.page=1;break;
    case 'pantry':ui.f.pantry=!ui.f.pantry;ui.page=1;break;
-   case 'clearf':ui.f={style:[],prot:[],cu:'',src:'all',pantry:false,rt:0,sort:ui.f.sort};ui.page=1;break;
+   case 'clearf':ui.f={style:[],prot:[],cu:'',src:'all',pantry:false,rt:0,sort:'rec'};ui.page=1;break;
    case 'more':ui.page++;break;
    case 'shedit':ui.shEdit=!ui.shEdit;break;
    case 'shon':{const c=shelfCfg();c.on=el.checked?[...new Set(c.on.concat(v))]:c.on.filter(k=>k!==v);shelfSave(c);break}
