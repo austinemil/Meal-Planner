@@ -1,4 +1,4 @@
-const V='mp-78b0713e92';
+const V='mp-9efb077ff5';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(['./','index.html','recipes.json','manifest.webmanifest','icon-192.png'])));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET')return;if(u.origin!==location.origin&&!/(^|\.)(gstatic|googleapis)\.com$/.test(u.host))return;if(/firestore|identitytoolkit|securetoken/.test(u.host))return;

@@ -1046,7 +1046,7 @@ const sheet=document.getElementById('sheet'),sin=document.getElementById('sheetI
 let lastFocus=null;
 function ingRows(r,f){return r.ing.map(i=>{const a=i.q>0?(['pinch','dash','handful'].includes(i.u)?i.u:amt(i.q*f,i.u)):'';return `<li><b>${esc(a||i.note||'as needed')}</b><span>${esc(cap(i.n))}${a&&i.note?` <em>${esc(i.note)}</em>`:''}</span></li>`}).join('')}
 function recipePanel(r,s,f){return `  <div class="row" style="margin-bottom:8px"><h3 class="sp" style="margin:0">Ingredients</h3><span class="step"><button data-act="ssv" data-v="-1" aria-label="Fewer servings">−</button><span>${s} serv.</span><button data-act="ssv" data-v="1" aria-label="More servings">+</button></span></div>
-  ${r.kind==='site'?'<p class="muted small" style="margin:0 0 6px">Original recipe serves about 4.</p>':''}
+  <p class="muted small" style="margin:0 0 6px">Original recipe serves ${r.sv}. Amounts are adjusted for ${s} serving${s>1?'s':''}${ui.sheetPid?' and this changes the grocery list too':''}.</p>
   <ul class="ing">${ingRows(r,f)}</ul>
   <h3>Steps</h3><ol class="steps">${(()=>{const tp=stepTips(r);return r.st.map((x,k)=>`<li><div><span>${esc(x)}</span>${tp[k].map(t=>`<p class="tip">💡 ${esc(t)}</p>`).join('')}</div></li>`).join('')})()}</ol>`}
 function nutPanel(r){const n=r.nu;
@@ -1308,7 +1308,7 @@ function act(a,el){
    case 'add':openPick(id);return;
    case 'open':{const r=byId(id);if(r&&r.kind==='web'&&!(r.ing.length&&r.st.length)){onlFull(r).then(()=>openSheet(id,false,+el.dataset.sv||0,el.dataset.pid));return}openSheet(id,false,+el.dataset.sv||0,el.dataset.pid);return}
    case 'close':closeSheet();return;
-   case 'ssv':ui.sheetSv=Math.max(1,Math.min(30,ui.sheetSv+(+v)));openSheet(ui.openId,true);return;
+   case 'ssv':{ui.sheetSv=Math.max(1,Math.min(30,ui.sheetSv+(+v)));const pi=ui.sheetPid&&S.plan.items.find(i=>i.id===ui.sheetPid);if(pi&&!pi.done){pi.sv=ui.sheetSv;save('plan');render();return}openSheet(ui.openId,true);return}
    case 'cook':startCook(id,el.dataset.sv,el.dataset.pid);return;
    case 'cookx':stopCook();return;
    case 'cnext':{const r=byId(cook.id);if(cook.i<r.st.length-1)cook.i++;drawCook();cookEl.querySelector('.mid').scrollTop=0;return}
