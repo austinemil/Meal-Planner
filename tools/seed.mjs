@@ -20,6 +20,13 @@ const QUERIES = [...MAIN.flatMap(c => [0, 100, 200].map(o => ({ cuisine: c, _o: 
   ...CUISINES.flatMap(c => TYPES.map(t => ({ cuisine: c, type: t })))];
 const SPU = { tbsps: 'tbsp', tbsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tsps: 'tsp', tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp', cup: 'cup', cups: 'cup', c: 'cup', lb: 'lb', lbs: 'lb', pound: 'lb', pounds: 'lb', oz: 'oz', ounce: 'oz', ounces: 'oz', g: 'g', grams: 'g', kg: 'kg', ml: 'ml', l: 'l', pinch: 'pinch', pinches: 'pinch', dash: 'dash', clove: 'clove', cloves: 'clove', can: 'can', cans: 'can', slice: 'slice', slices: 'slice', large: '', medium: '', small: '', serving: '', servings: '' };
 
+// Nutrition per serving: calories, protein g, carbs g, fat g, fiber g, sugar g, sodium mg
+function nuOf(x) {
+  const N = {}; for (const n of (x.nutrition && x.nutrition.nutrients) || []) N[n.name] = n.amount;
+  if (N.Calories === undefined) return null;
+  const r = v => v === undefined ? null : Math.round(+v);
+  return { cal: r(N.Calories), p: r(N.Protein), c: r(N.Carbohydrates), f: r(N.Fat), fib: r(N.Fiber), sug: r(N.Sugar), na: r(N.Sodium) };
+}
 // Same shape as fromSp() in the app.
 function fromSp(x) {
   const dt = (x.dishTypes || []).join(' ');
@@ -27,7 +34,7 @@ function fromSp(x) {
   const src = x.extendedIngredients || [].concat(x.missedIngredients || [], x.usedIngredients || []);
   const ing = src.map(i => { const m = (i.measures && i.measures.us) || {}; const q = +(m.amount ?? i.amount) || 0; const u0 = String(m.unitShort || i.unit || '').toLowerCase().replace(/\.$/, ''); return { q: Math.round(q * 100) / 100, u: SPU[u0] ?? u0, n: String(i.nameClean || i.name || '').toLowerCase(), note: '' }; }).filter(i => i.n);
   const st = (x.analyzedInstructions || []).flatMap(a => (a.steps || []).map(t => t.step)).filter(Boolean);
-  return { id: 'sp' + x.id, spid: x.id, n: String(x.title || 'Recipe'), meal, min: +x.readyInMinutes || 30, sv: +x.servings || 4, cu: (x.cuisines || [])[0] || 'Other', img: /^https:\/\//.test(x.image || '') ? x.image.replace(/-\d{2,3}x\d{2,3}\.(jpe?g|png)$/i, '-636x393.$1') : '', src: x.sourceUrl || x.spoonacularSourceUrl || '', ing, st, rt: x.spoonacularScore > 0 ? { v: Math.round(x.spoonacularScore / 2) / 10, n: +x.aggregateLikes || 0, k: 'likes', by: 'Spoonacular' } : null };
+  return { id: 'sp' + x.id, spid: x.id, n: String(x.title || 'Recipe'), meal, min: +x.readyInMinutes || 30, sv: +x.servings || 4, cu: (x.cuisines || [])[0] || 'Other', img: /^https:\/\//.test(x.image || '') ? x.image.replace(/-\d{2,3}x\d{2,3}\.(jpe?g|png)$/i, '-636x393.$1') : '', src: x.sourceUrl || x.spoonacularSourceUrl || '', ing, st, rt: x.spoonacularScore > 0 ? { v: Math.round(x.spoonacularScore / 2) / 10, n: +x.aggregateLikes || 0, k: 'likes', by: 'Spoonacular' } : null, nu: nuOf(x) };
 }
 
 const LIBDIR = new URL('../data/lib/', import.meta.url);
@@ -47,9 +54,13 @@ function loadPacks() {
   fs.mkdirSync(LIBDIR, { recursive: true });
   const ixp = new URL('index.json', LIBDIR);
   const ix = fs.existsSync(ixp) ? JSON.parse(fs.readFileSync(ixp, 'utf8')) : { packs: [] };
-  const ids = new Set(), titles = new Set();
-  for (const p of ix.packs) for (const r of JSON.parse(fs.readFileSync(new URL(p.f, LIBDIR), 'utf8'))) { ids.add(r.id); titles.add(tkey(r.n)); }
-  return { ix, ids, titles };
+  const ids = new Set(), titles = new Set(), packs = {}, noNu = new Map();
+  for (const p of ix.packs) { const arr = JSON.parse(fs.readFileSync(new URL(p.f, LIBDIR), 'utf8')); packs[p.f] = arr; arr.forEach((r, i) => { ids.add(r.id); titles.add(tkey(r.n)); if (!r.nu) noNu.set(r.id, [p.f, i]); }); }
+  return { ix, ids, titles, packs, noNu };
+}
+function packHash(body) { let h = 0; for (let i = 0; i < body.length; i++) h = (Math.imul(h, 31) + body.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function saveChanged(ix, packs, changed) {
+  for (const f of changed) { const body = JSON.stringify(packs[f]); fs.writeFileSync(new URL(f, LIBDIR), body); const p = ix.packs.find(x => x.f === f); if (p) p.h = packHash(body); }
 }
 function savePacks(ix, fresh) {
   let last = ix.packs[ix.packs.length - 1];
@@ -76,12 +87,29 @@ async function main() {
   const key = conf.fields && conf.fields.spoonacularKey && conf.fields.spoonacularKey.stringValue;
   if (!key) throw new Error('No Spoonacular key in public/config');
 
-  const { ix, ids, titles } = loadPacks();
+  const { ix, ids, titles, packs, noNu } = loadPacks();
+  const changed = new Set();
+  const fillNu = results => { let n = 0; for (const x of results || []) { const at = noNu.get('sp' + x.id); const nu = at && nuOf(x); if (nu) { packs[at[0]][at[1]].nu = nu; changed.add(at[0]); noNu.delete('sp' + x.id); n++; } } return n; };
   const fsLib = await firestoreLibrary(auth.idToken).catch(() => ({ ids: new Set(), titles: new Set() }));
   fsLib.ids.forEach(i => ids.add(i)); fsLib.titles.forEach(t => titles.add(t));
   let skipped = 0;
   const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : { q: 0, off: 0, added: 0 };
   const fresh = []; let calls = 0, reserve = null, laps = 0;
+  // Nutrition backfill: replay the pages already fetched (cheap search pages) until every pack recipe has nutrition
+  state.nuI = state.nuI || 0; let stop = false;
+  while (noNu.size && state.nuI < (state.done || []).length && calls < MAX_CALLS) {
+    const [tk, off] = [state.done[state.nuI].replace(/@\d+$/, ''), +state.done[state.nuI].split('@').pop()];
+    const p = new URLSearchParams({ ...JSON.parse(tk), number: '100', offset: String(off), sort: 'popularity', instructionsRequired: 'true', addRecipeInformation: 'true', addRecipeNutrition: 'true', apiKey: key });
+    const r = await fetch('https://api.spoonacular.com/recipes/complexSearch?' + p); calls++;
+    if (r.status === 402) { console.log('Daily points used up.'); stop = true; break; }
+    if (!r.ok) { console.log('Spoonacular error ' + r.status); stop = true; break; }
+    const left = +r.headers.get('x-api-quota-left'), used = +r.headers.get('x-api-quota-used');
+    if (reserve === null) reserve = Math.max(RESERVE_MIN, Math.round((left + used) * 0.12));
+    const got = fillNu((await r.json()).results); state.nuI++;
+    console.log(`nutrition ${tk} offset ${off}: ${got} filled, ${noNu.size} still missing, points left ${left}`);
+    if (!(left > reserve + 12)) { stop = true; break; }
+  }
+  if (stop) { saveChanged(ix, packs, changed); fs.writeFileSync(new URL('index.json', LIBDIR), JSON.stringify(ix, null, 1) + '\n'); fs.writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n'); console.log('Stopped during the nutrition backfill.'); return; }
   // Every query at offset 0, then every query at offset 100, and so on up to 900.
   const advance = () => { state.q++; if (state.q >= QUERIES.length) { state.q = 0; state.off += 100; if (state.off >= 1000) { state.off = 0; state.done = []; laps++; } } };
   while (calls < MAX_CALLS) {
@@ -91,14 +119,14 @@ async function main() {
     const tk = JSON.stringify(qp);
     state.done = state.done || [];
     if ((_o !== undefined && state.off > 0) || (state.tot[tk] !== undefined && off >= state.tot[tk]) || state.done.includes(tk + '@' + off)) { advance(); if (laps) break; continue; }
-    const p = new URLSearchParams({ ...qp, number: '100', offset: String(off), sort: 'popularity', instructionsRequired: 'true', addRecipeInformation: 'true', addRecipeInstructions: 'true', fillIngredients: 'true', apiKey: key });
+    const p = new URLSearchParams({ ...qp, number: '100', offset: String(off), sort: 'popularity', instructionsRequired: 'true', addRecipeInformation: 'true', addRecipeInstructions: 'true', fillIngredients: 'true', addRecipeNutrition: 'true', apiKey: key });
     const r = await fetch('https://api.spoonacular.com/recipes/complexSearch?' + p);
     calls++;
     if (r.status === 402) { console.log('Daily points used up.'); break; }
     if (!r.ok) { console.log('Spoonacular error ' + r.status); break; }
     const left = +r.headers.get('x-api-quota-left'), used = +r.headers.get('x-api-quota-used');
     if (reserve === null) reserve = Math.max(RESERVE_MIN, Math.round((left + used) * 0.12));
-    const d = await r.json(); let got = 0;
+    const d = await r.json(); let got = 0; fillNu(d.results);
     for (const x of d.results || []) {
       const rec = fromSp(x);
       if (!rec.ing.length || !rec.st.length || ids.has(rec.id)) continue;
@@ -111,6 +139,7 @@ async function main() {
     advance();
     if (laps > 0 || !(left > reserve + 12)) break;
   }
+  saveChanged(ix, packs, changed);
   savePacks(ix, fresh);
   state.added += fresh.length; state.last = new Date().toISOString();
   fs.writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n');
