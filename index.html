@@ -180,7 +180,7 @@ label.ck input{width:22px;height:22px;accent-color:var(--red)}
 @media(min-width:761px){.sheet{align-items:center}.sheet .in{border-radius:22px}}
 .sheet .hd{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);z-index:1}
 .sheet .hd h2{margin:0;font-size:22px;flex:1}
-.sheet .bd{padding:16px}
+.sheet .bd{padding:16px}b.sc{font-weight:700;color:var(--redk)}
 .stabs{display:flex;gap:4px;background:var(--card);border-radius:999px;padding:4px;margin:0 0 14px}.stabs button{flex:1;border:0;background:none;border-radius:999px;padding:9px;font:inherit;font-weight:600;color:var(--sub);cursor:pointer}.stabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
 table.nut{width:100%;border-collapse:collapse}table.nut th,table.nut td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line)}table.nut thead th{font-size:13px;color:var(--sub);font-weight:500}table.nut td:last-child,table.nut thead th:last-child{text-align:right}
 .ph{background-size:200% 100%;background-repeat:no-repeat;background-color:var(--card)}
@@ -753,6 +753,18 @@ function frac(x){
 }
 const PL={bunch:'bunches',box:'boxes',pinch:'pinches',inch:'inches',leaf:'leaves',dash:'dashes'};
 const unitTxt=(u,q)=>!u?'':(q>1.01&&!['lb','oz','tbsp','tsp','qt','g','kg','ml','l'].includes(u)?(PL[u]||u+'s'):u);
+/* Scale amounts written inside step text ("add 2 cups broth"), never times, temperatures or pan sizes */
+const SNUM='(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d*\\.\\d+|\\d+[½¼¾⅓⅔⅛]|\\d+|[½¼¾⅓⅔⅛])';
+const SUNIT='(cups?|tablespoons?|tbsps?|tbs|teaspoons?|tsps?|ounces?|oz|pounds?|lbs?|grams?|g|kilograms?|kg|ml|milliliters?|millilitres?|liters?|litres?|cans?|cloves?|sticks?|eggs?|slices?|pinch(?:es)?)';
+const STEPRE=new RegExp('(^|[^\\w/.x×-])('+SNUM+')(\\s*(?:-|–|to)\\s*('+SNUM+'))?(\\s*)'+SUNIT+'(?![a-z])','gi');
+const pnum=t=>{t=t.trim();let m;if((m=/^(\d+)\s+(\d+)\/(\d+)$/.exec(t)))return +m[1]+m[2]/m[3];if((m=/^(\d+)\/(\d+)$/.exec(t)))return m[1]/m[2];if((m=/^(\d*)([½¼¾⅓⅔⅛])$/.exec(t)))return (+m[1]||0)+UF[m[2]];return parseFloat(t)};
+function fnum(q,u){u=u.toLowerCase();return /^(g|grams?|ml|millilit)/.test(u)?String(Math.round(q)):frac(q)}
+const PLU=/^(cup|tablespoon|tbsp|teaspoon|tsp|ounce|pound|gram|kilogram|milliliter|millilitre|liter|litre|can|clove|stick|egg|slice)s?$/i;
+function scaleStep(t,f){t=String(t);if(!f||Math.abs(f-1)<.01)return esc(t);let out='',last=0;STEPRE.lastIndex=0;let m;
+  while((m=STEPRE.exec(t))){const a=pnum(m[2])*f,b=m[4]?pnum(m[4])*f:0;if(!(a>0))continue;let u=m[6];
+    if(PLU.test(u)&&!/^(tbsp|tsp)s?$/i.test(u)){const base=u.replace(/s$/i,'');u=(b||a)>1.01?base+'s':base}
+    const st=m.index+m[1].length;out+=esc(t.slice(last,st))+'<b class="sc">'+esc(fnum(a,u)+(m[3]?(m[3].match(/to/)?' to ':'–')+fnum(b,u):'')+m[5]+u)+'</b>';last=m.index+m[0].length}
+  return out+esc(t.slice(last))}
 function amt(q,u){if(u==='g'&&q>=1)return Math.round(q)+' g';if(u==='ml'&&q>=1)return Math.round(q)+' ml';return (frac(q)+' '+unitTxt(u,q)).trim()}
 const imgSrc=r=>S.recipes.photos[r.id]?'/_blob/'+S.recipes.photos[r.id]:r.img;
 const bigImg=u=>/^https:\/\/(img|spoonacular)\.spoonacular\.com\//.test(u)?u.replace(/-\d{2,3}x\d{2,3}\.(jpe?g|png)$/i,'-636x393.$1'):u;
@@ -1046,9 +1058,9 @@ const sheet=document.getElementById('sheet'),sin=document.getElementById('sheetI
 let lastFocus=null;
 function ingRows(r,f){return r.ing.map(i=>{const a=i.q>0?(['pinch','dash','handful'].includes(i.u)?i.u:amt(i.q*f,i.u)):'';return `<li><b>${esc(a||i.note||'as needed')}</b><span>${esc(cap(i.n))}${a&&i.note?` <em>${esc(i.note)}</em>`:''}</span></li>`}).join('')}
 function recipePanel(r,s,f){return `  <div class="row" style="margin-bottom:8px"><h3 class="sp" style="margin:0">Ingredients</h3><span class="step"><button data-act="ssv" data-v="-1" aria-label="Fewer servings">−</button><span>${s} serv.</span><button data-act="ssv" data-v="1" aria-label="More servings">+</button></span></div>
-  <p class="muted small" style="margin:0 0 6px">Original recipe serves ${r.sv}. Amounts are adjusted for ${s} serving${s>1?'s':''}${ui.sheetPid?' and this changes the grocery list too':''}.</p>
+  <p class="muted small" style="margin:0 0 6px">Original recipe serves ${r.sv}. Amounts (including the ones in the steps) are adjusted for ${s} serving${s>1?'s':''}${ui.sheetPid?' and this changes the grocery list too':''}.</p>
   <ul class="ing">${ingRows(r,f)}</ul>
-  <h3>Steps</h3><ol class="steps">${(()=>{const tp=stepTips(r);return r.st.map((x,k)=>`<li><div><span>${esc(x)}</span>${tp[k].map(t=>`<p class="tip">💡 ${esc(t)}</p>`).join('')}</div></li>`).join('')})()}</ol>`}
+  <h3>Steps</h3><ol class="steps">${(()=>{const tp=stepTips(r);return r.st.map((x,k)=>`<li><div><span>${scaleStep(x,f)}</span>${tp[k].map(t=>`<p class="tip">💡 ${esc(t)}</p>`).join('')}</div></li>`).join('')})()}</ol>`}
 function nutPanel(r){const n=r.nu;
   if(!n)return `<div class="empty" style="margin:8px 0 18px"><p style="margin:0">Nutrition info isn't available for this recipe yet.</p><p class="muted small" style="margin:6px 0 0">Recipes from Spoonacular and from sites that publish it have nutrition. Others are added as data becomes available.</p></div>`;
   const row=(l,v,u,dv)=>v===null||v===undefined?'':`<tr><th scope="row">${l}</th><td>${v.toLocaleString()} ${u}</td><td class="muted">${dv?Math.round(v/dv*100)+'%':''}</td></tr>`;
@@ -1209,7 +1221,7 @@ function drawCook(){
   else{const s=r.st[i];const t=timeIn(s);
     const sl=s.toLowerCase();const uses=r.ing.filter(x=>x.n.split(/\s+/).some(w=>w.length>3&&!/^(fresh|dried|ground|chopped|large|small|whole|black|green|white|sauce|powder|leaves)$/.test(w)&&sl.includes(sing(w)))).map(x=>x.q>0?amt(x.q*f,x.u)+' '+x.n:x.n);
     const tp=tipsFor(s,new Set());
-    mid=`<div class="lbl">Step ${i+1} of ${n}</div><p class="txt">${esc(s)}</p>${tp.map(x=>`<p class="tip big">💡 ${esc(x)}</p>`).join('')}
+    mid=`<div class="lbl">Step ${i+1} of ${n}</div><p class="txt">${scaleStep(s,f)}</p>${tp.map(x=>`<p class="tip big">💡 ${esc(x)}</p>`).join('')}
     ${uses.length?`<p class="uses">Uses: ${esc([...new Set(uses)].join(', '))}</p>`:''}
     ${t?`<div class="timer${tmr&&tmr.done?' ring':''}" id="tbox">${tmr?`<b id="tleft">${fmt(tmr.left)}</b><span class="sp">${tmr.done?'Time is up!':'Timer running'}</span><button class="btn sm" data-act="tstop">${tmr.done?'Done':'Stop'}</button>`:`<span class="sp">This step has a ${t} minute wait.</span><button class="btn sm pri" data-act="tstart" data-v="${t}">Start ${t} min timer</button>`}</div>`:(tmr?`<div class="timer${tmr.done?' ring':''}" id="tbox"><b id="tleft">${fmt(tmr.left)}</b><span class="sp">${tmr.done?'Time is up!':'Timer from an earlier step'}</span><button class="btn sm" data-act="tstop">${tmr.done?'Done':'Stop'}</button></div>`:'')}`}
   cookEl.innerHTML=`<div class="top"><b>${esc(r.n)}</b><button data-act="cookx" aria-label="Close cooking guide">×</button></div><div class="prog"><i style="width:${pct}%"></i></div>
