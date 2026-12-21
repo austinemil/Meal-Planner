@@ -524,8 +524,8 @@ function mkBase(a){const[id,n,meal,min,sv,cu,ing,st]=a;return norm({id,n,meal,mi
 const BASE=R0.map(mkBase);
 let SITE=[];let siteState='loading';
 /* Shared online library: every recipe pulled from the web is kept in Firestore library/{id} for everyone */
-let LIB=[];const LIBIDS=new Set();
-function libPut(x){const r=spSafe(x);if(!r||!r.ing.length||LIBIDS.has(r.id))return null;LIBIDS.add(r.id);LIB.push(norm(r,'site'));ALL=null;return r}
+let LIB=[];const LIBIDS=new Set();let REMOVED=new Set();try{REMOVED=new Set(JSON.parse(localStorage.getItem('mp.rm')||'[]'))}catch(e){}
+function libPut(x){const r=spSafe(x);if(!r||!r.ing.length||LIBIDS.has(r.id)||REMOVED.has(r.id))return null;LIBIDS.add(r.id);LIB.push(norm(r,'site'));ALL=null;return r}
 const idb=(()=>{let p;return ()=>p||(p=new Promise((res,rej)=>{const q=indexedDB.open('mp-lib',1);q.onupgradeneeded=()=>q.result.createObjectStore('r');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))})();
 async function idbAll(){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('r').objectStore('r').getAll();t.onsuccess=()=>res(t.result||[]);t.onerror=()=>rej(t.error)})}
 async function idbPut(list){if(!list.length)return;const db=await idb();return new Promise(res=>{const tx=db.transaction('r','readwrite');const st=tx.objectStore('r');list.forEach(x=>st.put(x,x.id));tx.oncomplete=res;tx.onerror=res;tx.onabort=res})}
@@ -537,7 +537,7 @@ async function fetchLink(u){let d={};
   try{const r=await fetch(READER()+'?url='+encodeURIComponent(u));d=await r.json()}catch(e){return {st:'err',u,err:'Could not reach the recipe reader. Check your internet connection.'}}
   if(!d.ok&&d.partial&&d.recipe)return {st:'partial',u,d};
   if(!d.ok||!d.recipe)return {st:'err',u,err:d.error||'Could not read a recipe on that page.'};
-  const x=d.recipe,url=httpsOnly(x.url)||u;const id='ln'+spHash(url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase());
+  const x=d.recipe,url=httpsOnly(x.url)||u;const base=url.replace(/[?#].*$/,'').replace(/\/$/,'').toLowerCase();let id='ln'+spHash(base);for(let k=2;REMOVED.has(id)&&k<9;k++)id='ln'+spHash(base+'|'+k);
   const known=[...new Set(allRecipes().map(r=>r.cu).concat(SPC))];const cu=known.find(k=>k.toLowerCase()===String(x.cuisine||'').toLowerCase())||guessCu(x.name+' '+(x.ingredients||[]).join(' '),'Other');
   const raw={id,n:String(x.name||'Recipe'),meal:linkMeal(x.category+' '+x.name),min:+x.minutes||30,sv:+x.servings||4,cu,img:x.image||'',src:url,
     ing:(x.ingredients||[]).map(parseLine).filter(Boolean).map(i=>({q:i.q,u:i.u,n:i.n,note:i.note})),st:x.steps||[],rt:x.rating?{v:x.rating.value,n:x.rating.count,k:'ratings',by:siteName(url)}:null};
@@ -579,7 +579,8 @@ const kfmt=n=>n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?(n/1e3).to
 function rtBadge(r){const t=r.rt;return t&&t.v?` · <span class="rt" aria-label="Rated ${t.v} out of 5${t.n?` from ${t.n} ${t.k}`:''}">★ ${t.v.toFixed(1)}${t.n?` <span class="muted">(${kfmt(t.n)})</span>`:''}</span>`:''}
 function rtLine(r){const t=r.rt;if(!t||!t.v)return '';const full=Math.round(t.v);return `<p class="rtl"><span class="stars" aria-hidden="true">${'★'.repeat(full)}<span class="off">${'★'.repeat(5-full)}</span></span> <b>${t.v.toFixed(1)}</b> <span class="muted small">${t.n?`from ${t.n.toLocaleString()} ${t.k}`:''}${t.by?` on ${esc(t.by)}`:''}</span></p>`}
 function libRender(){if(cookEl.hidden&&sheet.hidden&&ui.tab!=='prefs'&&document.activeElement?.id!=='q')render()}
-async function loadPacks(){try{const ix=await (await fetch('data/lib/index.json',{cache:'no-cache'})).json();let known={};try{known=JSON.parse(localStorage.getItem('mp.packs')||'{}')}catch(e){}
+async function loadPacks(){try{const ix=await (await fetch('data/lib/index.json',{cache:'no-cache'})).json();
+  if(Array.isArray(ix.removed)){REMOVED=new Set(ix.removed.filter(x=>typeof x==='string'));localStorage.setItem('mp.rm',JSON.stringify([...REMOVED]));const n=LIB.length;LIB=LIB.filter(r=>!REMOVED.has(r.id));if(LIB.length!==n){ALL=null;idb().then(db=>{const tx=db.transaction('r','readwrite');REMOVED.forEach(id=>tx.objectStore('r').delete(id))}).catch(()=>{});libRender()}}let known={};try{known=JSON.parse(localStorage.getItem('mp.packs')||'{}')}catch(e){}
   for(const p of ix.packs||[]){if(!/^p\d+\.json$/.test(p.f)||known[p.f]===p.h)continue;
     try{const arr=await (await fetch('data/lib/'+p.f+'?v='+encodeURIComponent(p.h))).json();const add=[];for(const x of arr){const r=libPut(x);if(r)add.push(r)}
       if(add.length){await idbPut(add).catch(()=>{});libRender()}known[p.f]=p.h;localStorage.setItem('mp.packs',JSON.stringify(known))}catch(e){}}}catch(e){}}
@@ -780,7 +781,7 @@ const SPTTL=Infinity; /* Austin chose to keep online results for good */
 function spHash(t){let h=2166136261,g=5381;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);h=Math.imul(h^c,16777619);g=Math.imul(g,33)^c}return (h>>>0).toString(36)+(g>>>0).toString(36)}
 function spSafe(x){if(!x||typeof x!=='object')return null;const str=v=>typeof v==='string'?v.slice(0,3000):'',https=v=>/^https:\/\//.test(v||'')?String(v):'';
   return {id:/^(sp\d{1,12}|ln[a-z0-9]{6,24})$/.test(x.id||'')?x.id:'sp'+(+x.spid||0),spid:+x.spid||0,n:str(x.n)||'Recipe',meal:'bdlsx'.includes(x.meal)&&x.meal.length===1?x.meal:'d',min:+x.min||30,sv:+x.sv||4,cu:str(x.cu)||'Other',img:https(x.img),src:https(x.src),
-    ing:(Array.isArray(x.ing)?x.ing:[]).slice(0,60).map(i=>({q:+i.q||0,u:str(i.u),n:str(i.n).toLowerCase(),note:''})).filter(i=>i.n),st:(Array.isArray(x.st)?x.st:[]).slice(0,40).map(str).filter(Boolean),rt:rtClean(x.rt)}}
+    ing:(Array.isArray(x.ing)?x.ing:[]).slice(0,60).map(i=>({q:+i.q||0,u:str(i.u),n:str(i.n).toLowerCase().replace(/^[^a-zà-ÿ]+/,'').trim(),note:str(i.note)})).filter(i=>/[a-zà-ÿ]{2}/.test(i.n)),st:(Array.isArray(x.st)?x.st:[]).slice(0,40).map(str).filter(Boolean),rt:rtClean(x.rt)}}
 function rtClean(t){if(!t||typeof t!=='object')return null;const v=Math.round((+t.v||0)*10)/10;if(!(v>0&&v<=5))return null;return {v,n:Math.max(0,Math.round(+t.n||0)),k:t.k==='likes'?'likes':'ratings',by:String(t.by||'').slice(0,40)}}
 async function spShared(key){if(!window.MP_FB)return null;try{const f=await hhDb();const c=await f.get('spcache/'+spHash(key));if(c&&Date.now()-(+c.at||0)<SPTTL&&typeof c.d==='string')return JSON.parse(c.d)}catch(e){}return null}
 async function spShare(key,d){if(!window.MP_FB)return;try{const f=await hhDb();await f.doc('spcache/'+spHash(key)).set({at:Date.now(),d:JSON.stringify(d)})}catch(e){}}
