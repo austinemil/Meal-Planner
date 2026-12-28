@@ -1,5 +1,5 @@
 {
-  "q": 391,
+  "q": 392,
   "off": 300,
   "added": 4923,
   "tot": {
@@ -625,9 +625,10 @@
     "{\"query\":\"grain bowl\"}@300",
     "{\"type\":\"main course\"}@300",
     "{\"type\":\"side dish\"}@300",
-    "{\"type\":\"appetizer\"}@300"
+    "{\"type\":\"appetizer\"}@300",
+    "{\"type\":\"snack\"}@300"
   ],
-  "last": "2026-12-28T03:58:33.844Z",
+  "last": "2026-12-28T17:43:28.159Z",
   "nuI": 101,
   "sortI": 2
 }
