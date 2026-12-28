@@ -1,7 +1,7 @@
 {
-  "q": 0,
-  "off": 0,
-  "added": 4865,
+  "q": 391,
+  "off": 300,
+  "added": 4923,
   "tot": {
     "{\"cuisine\":\"Mexican\"}": 175,
     "{\"cuisine\":\"Italian\"}": 270,
@@ -596,8 +596,38 @@
     "{\"cuisine\":\"Nordic\",\"type\":\"appetizer\"}": 1,
     "{\"cuisine\":\"Nordic\",\"type\":\"snack\"}": 1
   },
-  "done": [],
-  "last": "2026-12-27T14:30:59.340Z",
+  "done": [
+    "{\"query\":\"bowls\"}@0",
+    "{\"query\":\"grain bowl\"}@0",
+    "{\"type\":\"main course\"}@0",
+    "{\"type\":\"side dish\"}@0",
+    "{\"type\":\"appetizer\"}@0",
+    "{\"type\":\"snack\"}@0",
+    "{\"diet\":\"vegetarian\"}@0",
+    "{\"diet\":\"gluten free\"}@0",
+    "{\"query\":\"bowls\"}@100",
+    "{\"query\":\"grain bowl\"}@100",
+    "{\"type\":\"main course\"}@100",
+    "{\"type\":\"side dish\"}@100",
+    "{\"type\":\"appetizer\"}@100",
+    "{\"type\":\"snack\"}@100",
+    "{\"diet\":\"vegetarian\"}@100",
+    "{\"diet\":\"gluten free\"}@100",
+    "{\"query\":\"bowls\"}@200",
+    "{\"query\":\"grain bowl\"}@200",
+    "{\"type\":\"main course\"}@200",
+    "{\"type\":\"side dish\"}@200",
+    "{\"type\":\"appetizer\"}@200",
+    "{\"type\":\"snack\"}@200",
+    "{\"diet\":\"vegetarian\"}@200",
+    "{\"diet\":\"gluten free\"}@200",
+    "{\"query\":\"bowls\"}@300",
+    "{\"query\":\"grain bowl\"}@300",
+    "{\"type\":\"main course\"}@300",
+    "{\"type\":\"side dish\"}@300",
+    "{\"type\":\"appetizer\"}@300"
+  ],
+  "last": "2026-12-28T03:58:33.844Z",
   "nuI": 101,
-  "sortI": 1
+  "sortI": 2
 }
