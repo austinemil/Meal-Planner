@@ -1119,7 +1119,7 @@ function openAdd(){
   const seg=[['link','Import from a link'],['web','Search recipe sites'],['paste','Paste a recipe'],['type','Type it in']].filter(([k])=>k==='link'?!!READER():sample||k==='type').map(([k,l])=>`<button class="chip" data-act="addmode" data-v="${k}" aria-pressed="${m===k}">${l}</button>`).join('');
   let body='';
   if(m==='link'){const L=w.link;
-    body=`<form class="form" id="lf"><label>Paste a link to a recipe from a cooking site, TikTok or YouTube. To import several at once, paste one link per line.<textarea id="lu" inputmode="url" autocomplete="off" spellcheck="false" rows="3" placeholder="https://..." style="min-height:84px">${esc(w.url||'')}</textarea></label>
+    body=`<form class="form" id="lf"><label>Paste a link to a recipe from a cooking site, TikTok, YouTube, Facebook or Instagram. To import several at once, paste one link per line.<textarea id="lu" inputmode="url" autocomplete="off" spellcheck="false" rows="3" placeholder="https://..." style="min-height:84px">${esc(w.url||'')}</textarea></label>
     <div class="row"><button class="btn pri" type="submit" ${w.busy?'disabled':''}>Import recipe</button>${w.busy?`<span class="spin"></span> ${w.bulk?`Importing ${Math.min(w.bulk.items.length+1,w.bulk.total)} of ${w.bulk.total}…`:'Reading the recipe…'}`:''}</div>
     <p class="muted small">The recipe is added to the app for everyone, with a link back to the site it came from. To add your own family recipe, use "Type it in".</p>
     ${w.err?`<p class="warn">${esc(w.err)}</p>`:''}</form>
